@@ -447,7 +447,7 @@ export class Body {
     // his back folds and opens with his gallop: folded while the hind feet swing under him, long while they push
     const run = soft(u, 3.2, 8), swing = Math.cos(2 * PI * (this.phase + this.order[0] + 0.12)) * run;
     this.gather += (swing - this.gather) * ease(dt, 30);
-    const wig = Math.sin(this.beat) * Math.max(this.wiggle, 0.22 * this.wagging), turned = soft(Math.abs(S.roll.v), 0.5, 1.6), bean = this.hips.to(this.bean * (1 - turned), dt, 0.34), flex = S.flex.v + this.gather * 0.155 + 0.035 * run, bend = S.bend.v + this.arc.to(clamp(this.spin / Math.max(u, 0.9) * 0.13 + this.heading * 0.10, -0.27, 0.27), dt, 0.15) + wig * 0.20 * turned + (this.going && u < 3 ? Math.sin(2 * PI * this.phase) * 0.028 : 0);
+    const wig = Math.sin(this.beat) * Math.max(this.wiggle, 0.22 * this.wagging), turned = soft(Math.abs(S.roll.v), 0.5, 1.6), bean = this.hips.to(this.bean * (1 - turned), dt, 0.34), flex = S.flex.v + this.gather * (this.gather > 0 ? 0.25 : 0.17) + 0.02 * run, bend = S.bend.v + this.arc.to(clamp(this.spin / Math.max(u, 0.9) * 0.13 + this.heading * 0.10, -0.27, 0.27), dt, 0.15) + wig * 0.20 * turned + (this.going && u < 3 ? Math.sin(2 * PI * this.phase) * 0.028 : 0);
     const roll = S.roll.v + lean + across, r = Math.abs(S.roll.v);
     // a shake starts at his nose and runs down his back: each part follows the one before it
     for (let i = 0; i < 5; i++) this.wave[i] += ((i ? this.wave[i - 1] : this.shake) - this.wave[i]) * ease(dt, 22);
@@ -691,7 +691,7 @@ export class Body {
     const keen = this.keen += ((this.look && !belly ? 1 : 0) - this.keen) * ease(dt, 6); // looking at somebody he carries his head, running for its own sake he reaches with it
     const nod = this.going ? (Math.sin(4 * PI * this.phase + 0.6) * 0.03 * soft(u, 0.3, 1) * (1 - run) + this.gather * 0.09) * (this.nodding ?? 1) : 0;
     const proud = this.air2.to(this.proud, dt, 0.35); // chest out and head high (1), or head hung (-1)
-    e1.set(S.pitch.v * 0.35 + S.neck.v + lerp(0.38, 0.12, keen) * run + down * 1.22 + nod + gp * 0.35 + this.bounce.a * 0.5 - proud * (proud > 0 ? 0.24 : 0.62) + this.jolt * 0.45, gy * 0.55, 0, 'YXZ'); q1.setFromEuler(e1); // the neck
+    e1.set(S.pitch.v * 0.35 + S.neck.v + lerp(0.42, 0.27, keen) * run + down * 1.22 + nod + gp * 0.35 + this.bounce.a * 0.5 - proud * (proud > 0 ? 0.24 : 0.62) + this.jolt * 0.45, gy * 0.55, 0, 'YXZ'); q1.setFromEuler(e1); // the neck
     e1.set(S.head.v + gp + this.level.pitch.v * 0.4 + dip * 0.62 + nod * 0.5 + proud * (proud > 0 ? 0.12 : -0.12) + this.jolt * 0.75, gy, tilt + Math.sin(this.clock * 2 * PI * 4.6 + 0.9) * this.shake * 0.62, 'YXZ'); q2.setFromEuler(e1); // the head
     const sky = this.air.to(this.sky, dt, 0.35); if (sky > 0.001) { q1.multiply(q3.setFromAxisAngle(X, -0.38 * sky)); q2.multiply(q3.setFromAxisAngle(X, -0.95 * sky + 0.06 * Math.sin(this.clock * 5) * sky)); } // chin to the sky
     if (belly) { q1.slerp(q3.copy(q.chest).multiply(this.b1 ??= Q().setFromEuler(new THREE.Euler(-0.30, 0.10, 0))), belly); q2.slerp(q3.copy(q.chest).multiply(this.b2 ??= Q().setFromEuler(new THREE.Euler(-0.42, 0.16, -0.10))), belly); }

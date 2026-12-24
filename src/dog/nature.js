@@ -172,10 +172,10 @@ function sniffAt(d, x, y, z, puff = 1) {
   const b = d.body, high = y - d.place.y;
   d.sniffPoint.set(x, y, z); b.sniffAt = d.sniffPoint; b.whiff = puff; b.look = null;
   b.nose = high < 0.34 * d.tall ? Math.max(0.028, high) : null;
-  d.want = high < 0.2 * d.tall ? 'snuffle' : 'stand';
+  d.want = high < 0.2 * d.tall && d.speed < 1.5 ? 'snuffle' : 'stand'; // he slows down before his nose goes to the ground
 }
 /** Nose down as he goes: along the ground. */
-function trail(d, at = 0.03, sway = 0.15) { const b = d.body; d.want = 'snuffle'; b.sniffAt = null; b.nose = at; b.sway = sway; b.whiff = 1; }
+function trail(d, at = 0.03, sway = 0.15) { const b = d.body; const slow = d.speed < 1.5; d.want = slow ? 'snuffle' : 'stand'; b.sniffAt = null; b.nose = slow ? at : null; b.sway = sway; b.whiff = 1; }
 function unsniff(d) { const b = d.body; if (d.want === 'snuffle') d.want = 'stand'; b.sniffAt = null; b.whiff = 0; b.nose = null; b.sway = 0; }
 function puffs(d, dt, often = 1) { const T = d.next; T.sniff -= dt; if (T.sniff < 0) { T.sniff = (1 + R() * 1.6) / often; d.say('sniff', { level: 0.7 }); } }
 /** Stands at what he chose with his nose on it, moving it about a little. */
