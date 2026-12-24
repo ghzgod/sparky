@@ -4,6 +4,7 @@
 - **Rigged file it came in:** [Horse Rigged All Gaits](https://blendswap.com/blend/28627) by fdoss001 (skeleton and skin weights), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 - **Boxer mesh:** [Blue eyed boxer dog](https://sketchfab.com/3d-models/8a495827f4c245889ce9be6526e429cd) by PusztaiAndras, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: head, ears, tail and proportions reshaped, and the skeleton, mouth, eyes, collar and coat made new.
 - **Cat mesh:** [Cat V1](https://sketchfab.com/3d-models/a5d9778c558f4f43923753d4401bf5e1) by SD Designer, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: reshaped and repainted.
+- **Cattle mesh:** [Cow Skin](https://sketchfab.com/3d-models/f79f2bc987f94c9ead02a36844e7c48b) by GSCreations, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: scaled, the tail switch lengthened, a calf and a bull re-proportioned from it, thinned to three sizes, and the skeleton, skin weights, movement and coat made new.
 - **Hand:** the generic hand of [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles), MIT. Changed here: smoothed, and given a forearm, nails and skin.
 - **Rendering:** [three.js](https://github.com/mrdoob/three.js), MIT.
 - **Physics:** [Rapier](https://github.com/dimforge/rapier) by Dimforge, Apache 2.0.
@@ -37,6 +38,12 @@ Sounds from [Freesound](https://freesound.org), cut, cleaned and leveled for the
 - [Dog Lapping Water](https://freesound.org/s/807761/) by designerschoice
 
 The CC0 recordings are listed in [credits.txt](public/sounds/credits.txt).
+
+The cattle's voices, cut and leveled. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/):
+
+- [Bovines, Cattle: Loud Bellow from Hereford Bull](https://freesound.org/s/827111/) and [Calf Bawling, Single](https://freesound.org/s/860984/) by TheKingOfGeeks360
+- [Cow moo #8](https://freesound.org/s/513565/) by spurioustransients
+- [Cow mooing in south of France](https://freesound.org/s/163727/), [Cows moo at 10m in an estancia](https://freesound.org/s/117795/) and [another minute of cows mooing](https://freesound.org/s/181955/)
 
 The brush, the little dog and the cat, also from Freesound, cut, pitched and leveled. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
 

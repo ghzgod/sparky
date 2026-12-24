@@ -11,6 +11,7 @@ import { Grass, hooves } from './world/grass.js';
 import { Trees } from './world/trees.js';
 import { UNSEEN, Water } from './world/water.js';
 import { Herd } from './world/herd.js';
+import { Cattle } from './world/cattle.js';
 import { Birds } from './world/birds.js';
 import { makeBarn } from './world/barn.js';
 import { Sky, makePost } from './world/sky.js';
@@ -113,10 +114,13 @@ onShift((dx, dz) => sound.shift(dx, dz));
 const herd = new Herd({ scene, horse, gaits, index, ground, trees, quality: tier });
 herd.onCall = (horse, kind, level) => sound.play(kind, { at: horse, who: horse, level });
 herd.onHooves = (far, speed, at) => sound.herd?.(far, speed, at);
+const cattle = new Cattle({ scene, camera, ground, trees, blockers: barn.blockers, herd, quality: tier }); // loads behind the ride: they are far off
+cattle.onCall = (cow, kind) => sound.play(kind, { at: cow, rate: cow.voice });
+cattle.onHooves = (far, speed, at) => sound.herd?.(far, speed, at);
 const habits = new Habits({ stride, face: horse.face, sound, grass, sip: (x, z) => pools.drop(x, z, 0.35) });
-const will = new Will({ stride, habits, herd, clear: (x, z, h, far) => path.clear(x, z, h, far) });
+const will = new Will({ stride, habits, herd, cattle, clear: (x, z, h, far, over) => { path.around(x, z, 16, 24); path.reckless = !!over; const d = path.clear(x, z, h, far); path.reckless = false; return d; }, rail: (x, z, h) => { path.around(x, z, 0, 20); return path.rail(x, z, h, 20); } });
 const brush = new Brush({ scene, camera, horse, index, button: $('brush'), quality: tier });
-const dog = new Cuervo({ herd, dog: pup, ground, stride, camera, sound, blockers: barn.blockers, trees, pools, dust, press: (...a) => grass.press(...a) });
+const dog = new Cuervo({ herd, cattle, dog: pup, ground, stride, camera, sound, blockers: barn.blockers, trees, pools, dust, press: (...a) => grass.press(...a) });
 const boozy = new Boozy({ dog: bear, ground, stride, camera, sound, blockers: barn.blockers, trees, pools, dust, press: (...a) => grass.press(...a) });
 const flank = Math.random() < 0.5 ? 1 : -1; // who waits on which side of Sparky
 dog.put(-0.55 * flank, START.z - 3.4 - Math.random() * 0.8, 0); boozy.put(0.6 * flank, START.z - 2.9 - Math.random() * 0.8, 0);
@@ -135,7 +139,8 @@ brush.onStroke = (b) => {
 const pack = [{ name: 'Cuervo', dog, pup, picture: 'cuervo.webp' }, { name: 'Boozy', dog: boozy, pup: bear, picture: 'boozy.webp' }];
 const here = () => pack.find((a) => a.dog.here)?.dog ?? null, called = () => pack.find((a) => a.dog.called)?.dog ?? null;
 const dogs = pack.map((a) => a.dog), dogsAndCat = [...dogs];
-walker = new Walker({ ground, blockers: barn.blockers, trees, herd, pups: () => (mommy?.underfoot ? dogsAndCat : dogs) });
+walker = new Walker({ ground, blockers: barn.blockers, trees, herd, cattle, pups: () => (mommy?.underfoot ? dogsAndCat : dogs) });
+boozy.cattle = cattle; cattle.watch(walker, dogs);
 const pool = [0, 1, 2, 3].map(() => ({ x: 0, z: 0, r: 0, speed: 0 })), scares = []; // what birds get up from: him, the dogs, and her on foot
 const threats = () => { scares.length = 0; const add = (p, r, speed) => { const t = pool[scares.length]; t.x = p.x; t.z = p.z; t.r = r; t.speed = speed; scares.push(t); }; add(stride.place, 1.2, stride.speed); for (const a of pack) add(a.dog.place, 0.4, a.dog.body.speed); if (walker.on) add(walker.place, 0.4, walker.speed); return scares; };
 const birds = new Birds({ scene, ground, trees, sound, quality: tier, threats, press: (...a) => grass.press(...a) });
@@ -370,6 +375,7 @@ const beside = () => Math.hypot(walker.place.x - stride.place.x, walker.place.z 
 function own(dt) { // returns [speed, course] while he is on his own, or null
   const busy = walker.on ? brushingHim() || beside() : input.size || brush.held || called() || hand.active || lesson.all && lesson.step !== null;
   if (busy || paused || $('menu').open) quiet = 0; else quiet += dt;
+  will.company = !!busy; will.keenEye = walker.on ? 70 : 215; // a hand on him, or her beside him: the cattle can wait. On foot she is not left standing alone
   if (reins() && will.on) { will.stop(); }
   if (brushingHim() || !walker.on && (brush.held || called())) will.stop();
   if (reins()) for (const a of pack) if (a.dog.here) a.dog.free();
@@ -665,7 +671,7 @@ function step(dt) {
     pools.drop(spot.x, spot.z, clamp(0.2 + stride.speed * 0.16, 0, 0.9));
     if (stride.speed > 2.2) dust.splash(spot, stride.place.y + deep, stride.speed * 0.9, { x: sin, z: cos });
   }
-  path.bold = !walker.on && !will.on;
+  path.bold = !walker.on && !will.on; path.over = will.on && will.vault?.stage === 'run'; // off to the cattle, he takes a fence in his stride
   if (aft && !walker.on && opening.go) { [speed, course] = path.behind(stride, speed, course); speed = -speed; }
   else { [speed, course] = path.guide(stride, speed, course); speed = stride.leap.pace(speed); }
   leaping(dt);
@@ -691,6 +697,7 @@ function step(dt) {
   stride.legs.forEach((l, i) => hooves.array[i].set(l.at.x, l.at.y, l.at.z, l.down ? 1 : 0));
   dust.update(dt);
   herd.update(dt, stride);
+  cattle.update(dt, stride);
   birds.update(dt, camera, clock);
   if (walker.on) {
     herd.layRider(); // Sparky's sides, neck and head as they are now, even before the wild ones are anywhere
@@ -771,7 +778,7 @@ function resize() {
   return fresh;
 }
 
-window.sparky = { get mommy() { return mommy; }, play, down, birds, THREE, renderer, scene, camera, horse, stride, walker, pack, beasts, stance, setView, barn, sky, eye, input, opening, step, frame, origin, trees, grass, path, sound, pools, herd, habits, will, brush, groom, dog, hand, whistle, lesson, get quiet() { return quiet; }, set quiet(v) { quiet = v; }, get ratio() { return ratio; }, tier, gpu, go, draw, traced, quick, get post() { return post; }, setPost: (p) => { post = p; }, frames: 0 };
+window.sparky = { get mommy() { return mommy; }, play, down, birds, THREE, renderer, scene, camera, horse, stride, walker, pack, beasts, stance, setView, barn, sky, eye, input, opening, step, frame, origin, trees, grass, path, sound, pools, herd, cattle, habits, will, brush, groom, dog, hand, whistle, lesson, get quiet() { return quiet; }, set quiet(v) { quiet = v; }, get ratio() { return ratio; }, tier, gpu, go, draw, traced, quick, get post() { return post; }, setPost: (p) => { post = p; }, frames: 0 };
 const still = ask.has('still');
 let last = performance.now(), shown = 0, due = 0;
 // one full round behind the loading page, so nothing is built while she watches

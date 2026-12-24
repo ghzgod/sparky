@@ -130,6 +130,7 @@ export class Dog {
       if (d0 < reach + 5) for (let i = -1; i <= 1 + Math.min(2, more); i++) { const k = i * 0.85 + (i > 0 ? 0.15 : 0); T.push({ x: s.place.x + sx * k, z: s.place.z + sz * k, r: 0.62 + s.speed * 0.02 }); }
       if (!this.called) { const c = this.camera.position; T.push({ x: c.x, z: c.z, r: 0.7 }); }
       this.wild?.(T, reach);
+      this.cattle?.circles(p.x, p.z, reach, T);
       for (const o of Dog.all) if (o !== this && Math.hypot(o.place.x - p.x, o.place.z - p.z) < reach + 2) { const c = dogCircles(o, o.ring); for (let i = 0; i < c.length; i += 3) T.push({ x: c[i], z: c[i + 1], r: c[i + 2] }); }
       const open = (h) => { let far = this.path.clear(p.x, p.z, h, reach); for (let k = 0.7; k < Math.min(far, 3); k += 0.7) if (deep(p.x + Math.sin(h) * k, p.z + Math.cos(h) * k) > (this.called ? 0.38 : 0.26) * this.tall) { far = k - 0.7; break; } return far; };
       const need = Math.min(reach, 1.1 + u * 0.5, 0.4 + Math.hypot(this.goal.x - p.x, this.goal.z - p.z));

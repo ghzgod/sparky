@@ -22,7 +22,7 @@ export class Cuervo extends Dog {
   /** dog: what loadCuervo() gave. herd: the wild horses, if there are any. */
   constructor(world) {
     super(world, { tracks: true });
-    this.herd = world.herd ?? null; this.trees = world.trees;
+    this.herd = world.herd ?? null; this.trees = world.trees; this.cattle = world.cattle ?? null; this.wildHerd = null; this.asked = false;
     this.clock = 0; this.gap = 0; this.lull = 0; this.chain = 0; this.spoke = -99; // voices: none before `gap`, few before `lull`
     this.ran = 0; this.fast = 0; this.hot = 0; this.sunned = 0; this.look1 = 0; this.keen = false;
     this.itch = 0; this.sneezing = -1; this.sniffed = false; this.breathed = 4;
@@ -169,7 +169,7 @@ export class Cuervo extends Dog {
   begin(doing, long) {
     const was = this.doing;
     super.begin(doing, long);
-    if (doing !== 'chase') { this.prey = null; if (this.herd?.chaser === this.chaser) this.herd.chaser = null; }
+    if (doing !== 'chase') { this.prey = null; if (this.herd?.chaser === this.chaser) this.herd.chaser = null; if (this.wildHerd) { this.herd = this.wildHerd; this.wildHerd = null; } }
     if ((was === 'zoom' || was === 'game' || was === 'bow') && R() < 0.3) this.itch = 4; // boxers sneeze when they play
     if (doing === 'watch') this.keen = R() < 0.75;
     this.sniffed = false;
@@ -273,6 +273,7 @@ export class Cuervo extends Dog {
   /** The band has come near: a woof at them, and one time in three he is off after them. */
   tempt(dt) {
     this.rest3 = Math.max(0, this.rest3 - dt);
+    if (this.doing !== 'chase' && this.join()) return;
     if (!this.herd?.placed || this.doing === 'chase') return;
     const gap = this.wildGap(this.place.x, this.place.z);
     if (gap > 75) this.armed = this.greet = true;
@@ -283,6 +284,17 @@ export class Cuervo extends Dog {
       if (!home && !this.called && this.puff < 0.35 && this.rest3 <= 0 && this.body.pose !== 'belly' && R() < 1 / 3) { this.breakAway(); return; }
     }
     if (this.greet && !this.slept && this.say('woof')) { this.greet = false; this.gaze = this.clock + 1.2; this.eyed.set(this.prey.x, this.prey.y + 1.2, this.prey.z); } // once, as soon as his mouth is free
+  }
+  /** Somebody is after the cattle: more often than not he goes too, barking. True if he is off. */
+  join() {
+    const c = this.cattle, p = this.place;
+    if (!c?.placed || !c.chased) { this.asked = false; return false; }
+    if (this.asked || Math.hypot(c.center.x - p.x, c.center.z - p.z) > 45) return false;
+    this.asked = true; // one throw of the dice each time
+    if (this.called || this.puff > 0.35 || this.body.pose === 'belly' || R() > 0.6) return false;
+    const wild = this.herd;
+    this.herd = c; this.breakAway(); this.wildHerd = wild;
+    return true;
   }
   /** Away. */
   breakAway() {
@@ -308,7 +320,7 @@ export class Cuervo extends Dog {
         if (h.speed > 1 && Math.cos(h.yaw - b.yaw) > 0.3 && Math.cos(off - h.yaw) < 0) { this.course = h.yaw + clamp(near(off - h.yaw), -0.6, 0.6); this.wish = Math.max(0, h.speed - 3 - (KEEP + 2 - gap) * 4); }
         else { this.course = off; this.wish = 6; }
       }
-      if (this.t > this.spell || away > 80 || this.puff > 0.85 || gap > 70 || this.stuck > 1.2) { this.part = 1; this.t = 0; this.herd.chaser = null; }
+      if (this.t > this.spell || away > 80 || this.puff > 0.85 || gap > 70 || this.stuck > 1.2 || h.warn && gap < 4.5) { this.part = 1; this.t = 0; this.herd.chaser = null; } // a bull's lowered head is enough for him
     } else if (this.part === 1) { // down through a trot
       this.course = b.yaw; this.wish = this.t < 1 && gap > KEEP + 3 ? 3 : this.speed > 0.5 ? 0.3 : 0; // still steering while he pulls up
       if (this.speed < 0.4 && this.t > 0.3 || this.t > 3) { this.part = 2; this.t = 0; this.long = 2 + R() * 2; this.proudly = false; }

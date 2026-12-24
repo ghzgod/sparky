@@ -43,6 +43,7 @@ There is no looped animation sliding over a floor. His body is a mass that only 
 - One wind moves the grass, the trees, his mane and the sound.
 - Ponds turn up every so often, with mirrored banks and cattails. He can wade or run through them, and the water slows him down.
 - A band of wild horses grazes somewhere out there. They look up, call back, and run if he comes at them too fast. Each has a voice of its own, and when he catches sight of the mares he gives them his biggest neigh.
+- Cattle graze out past the fences: cows, calves and one bull. Sparky loves to chase them. Left alone he jumps the rails, trots over and works them like a cutting horse.
 - Every hoofbeat you hear is a hoof landing.
 - Trees, fences, the barn and the other horses are solid.
 - Songbirds and a hawk use the sky and the trees. Crows come down to feed on the ground and burst off when he gets close.

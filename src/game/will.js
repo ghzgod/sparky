@@ -1,4 +1,4 @@
-/** Sparky's own mind, for automatic mode: he wanders, runs for the joy of it, eats, drinks, and goes to see the wild ones. */
+/** Sparky's own mind, for automatic mode: he wanders, runs for the joy of it, eats, drinks, and goes to see the wild ones. Best of all he likes to chase cattle. */
 import { MathUtils } from 'three/webgpu';
 import { bare, edge, pond, pondsNear, shore, water, woods } from '../world/height.js';
 import { origin } from '../world/space.js';
@@ -9,41 +9,113 @@ const PACES = [['amble', 1.5, 0.42, 14, 30], ['trot', 3.7, 0.26, 10, 22], ['lope
 
 export class Will {
   /** `clear(x, z, heading, far)`: open meters from a scene point along a heading. */
-  constructor({ stride, habits, herd, clear }) {
-    Object.assign(this, { stride, habits, herd, clear });
+  constructor({ stride, habits, herd, cattle, clear, rail }) {
+    Object.assign(this, { stride, habits, herd, cattle, clear, rail });
+    this.cowWait = rand(3, 20); this.company = false; this.keenEye = 215; this.cow = null; this.said = 0; this.spell = 0; this.snortIn = 0; this.showing = false;
     this.hunger = rand(0.45, 0.7); this.thirst = rand(0.35, 0.65); this.lonely = rand(0.2, 0.5); this.puff = 0;
-    this.on = false; this.doing = 'roam'; this.t = 0; this.long = 8; this.speed = 1.5; this.course = 0; this.stuck = 0;
+    this.on = false; this.doing = 'roam'; this.t = 0; this.long = 8; this.speed = 1.5; this.course = 0; this.stuck = 0; this.round = 0; this.tries = 0; this.hand = 0; this.way = 0; this.vault = null; this.shy = 0;
     this.goal = null; // in world meters
     this.wish = [0, null];
   }
 
   /** He takes himself in hand again. */
   start() { if (this.on) return; this.on = true; this.course = this.stride.yaw; this.begin('roam', 7); this.speed = 1.6; }
-  stop() { if (!this.on) return; this.on = false; this.stride.graze = 0; this.stride.glance = 0; this.habits.set('none'); this.habits.wet = false; this.habits.point = null; this.goal = null; }
+  stop() { if (!this.on) return; this.on = false; if (this.doing === 'cows') this.cowWait = rand(60, 150); this.calm(); this.stride.graze = 0; this.stride.glance = 0; this.habits.set('none'); this.habits.wet = false; this.habits.point = null; this.goal = null; }
+  calm() { this.habits.keen = false; this.habits.pin = 0; this.habits.proud = 0; if (this.cattle) this.cattle.chased = false; }
+  /** Off after them at once, for checks. */
+  chase() { this.start(); this.cowWait = 0; this.begin('cows', 100); }
 
-  begin(doing, long = 10) { this.doing = doing; this.t = 0; this.long = long; this.part = 0; this.stuck = 0; if (doing !== 'graze' && doing !== 'drink') { this.stride.graze = 0; this.habits.set('none'); this.habits.wet = false; } }
+  begin(doing, long = 10) { if (this.doing === 'cows') { this.calm(); this.stride.graze = 0; this.stride.glance = 0; } this.said = 0; this.doing = doing; this.t = 0; this.long = long; this.part = 0; this.stuck = 0; this.round = 0; this.tries = 0; this.hand = 0; this.vault = null; this.shy = 0; if (doing !== 'graze' && doing !== 'drink') { this.stride.graze = 0; this.habits.set('none'); this.habits.wet = false; } }
 
   /** Needs grow whether or not he is being ridden. */
   live(dt) {
     const v = this.stride.speed;
     this.hunger = Math.min(1, this.hunger + dt * (0.0026 + v * 0.0003)); this.thirst = Math.min(1, this.thirst + dt * (0.0008 + v * 0.0002)); this.lonely = Math.min(1, this.lonely + dt * 0.0014);
     this.puff = clamp(this.puff + dt * (v > 5 ? (v - 4) * 0.008 : -0.035), 0, 1);
+    this.cowWait -= dt;
+    if (!this.on) this.show(dt);
+  }
+
+  /** Ridden, she has the reins: near cattle he only shows what he would like, ears pricked at them and an eager snort. */
+  show(dt) {
+    const h = this.habits, s = this.stride, q = this.cattle?.nearest(s.place.x, s.place.z);
+    this.snortIn -= dt;
+    if (q && this.cattle.low < 40) {
+      this.showing = h.keen = true; h.pin = 0; h.point = near(Math.atan2(q.x - s.place.x, q.z - s.place.z) - s.yaw);
+      if (this.snortIn <= 0) { this.snortIn = rand(14, 35); h.say('snort'); }
+    } else if (this.showing) { this.showing = false; h.keen = false; h.point = null; }
+    if (this.cattle) this.cattle.chased = !!q && this.cattle.low < 25 && s.speed > 3;
   }
 
   /** Returns [speed, course] for this moment. */
   update(dt) {
     const s = this.stride, x = s.place.x + origin.x, z = s.place.z + origin.z, h = this.habits;
     this.t += dt;
+    // cattle within reach come before most things, though not for ever
+    const cows = this.cattle?.band;
+    if (cows && this.cowWait <= 0 && !this.company && cows.far < this.keenEye && this.doing !== 'cows' && this.doing !== 'drink' && this.thirst < 0.85) this.begin('cows', 100);
     this[this.doing](dt, x, z, s, h);
     // whatever he is up to, he goes round ponds, not through them
     let [speed, course] = this.wish;
     if (speed && this.doing !== 'drink') course = this.skirt(x, z, course, 6 + s.speed * 3);
+    if ((this.doing === 'cows' && (this.part === 1 || this.part === 2) || this.doing === 'visit') && this.rail) {
+      const v = this.over(s, x, z, speed, course, dt);
+      if (v) return v;
+    } else this.vault = null;
     // a wall, a fence or a thicket has him: pick another way
     if (speed > 0.5 && s.speed < 0.25) {
       if (Math.abs(near(course - s.yaw)) < 0.5) this.stuck += dt; // still turning is not stuck
-      if (this.stuck > 1.6) { this.course = this.open(s); this.begin('roam', 12); this.look = 8; this.speed = 1.6; return [this.speed, this.course]; }
+      if (this.stuck > 0.9 && this.tries < 9 && (this.doing === 'cows' && this.part < 3 || this.doing === 'visit')) this.detour(s, course);
+      if (this.stuck > 1.6) { if (this.doing === 'cows') this.cowWait = rand(60, 120); this.course = this.open(s); this.begin('roam', 12); this.look = 8; this.speed = 1.6; return [this.speed, this.course]; }
     } else this.stuck = Math.max(0, this.stuck - dt);
+    if (this.round > 0) { this.round -= dt; if (speed) return [Math.min(Math.max(speed, 1.6), 3.4), this.skirt(x, z, this.way, 6 + s.speed * 3)]; }
     return [speed, course];
+  }
+
+  /** A fence lies across his way: he makes room for a run at it if there is none, squares up, canters at it and jumps. Null while there is none. */
+  over(s, x, z, speed, course, dt) {
+    const p = s.place, v = this.vault;
+    if (v) {
+      v.t += dt; this.stuck = 0;
+      const D = this.rail(p.x, p.z, v.yaw), off = Math.abs(near(v.yaw - s.yaw));
+      if (v.stage === 'back') { // away from it, for a run
+        const away = v.square + Math.PI, room = this.clear(p.x, p.z, away, 6);
+        if (D > 10.5 || v.t > 8 || room < 2.6 && Math.abs(near(away - s.yaw)) < 0.5) { v.stage = 'turn'; v.t = 0; }
+        return [Math.abs(near(away - s.yaw)) > 1.2 ? 0 : 2.6, away];
+      }
+      if (v.stage === 'turn') {
+        if (off < 0.12) { v.stage = 'run'; v.t = 0; }
+        if (v.t > 7 || D < 5) return this.balk();
+        return [0, v.yaw];
+      }
+      if (s.leap.kind === 'jump') v.off = true;
+      else if (v.off) { this.vault = null; return [Math.max(speed, 4), course]; }
+      else if (v.t > 7 || v.t > 1.5 && s.speed < 0.3) return this.balk();
+      else if (D < 11 && s.speed > 2.6 && off < 0.25) s.leap.jump();
+      return [5.4, v.yaw];
+    }
+    if ((this.shy -= dt) > 0 || !speed || this.round > 0 || s.leap.on || this.rail(p.x, p.z, course) > 13) return null;
+    let square = course, D = Infinity; // straight at it is the shortest way to it
+    for (let i = -6; i <= 6; i++) { const h = course + i * 0.2, d = this.rail(p.x, p.z, h); if (d < D) { D = d; square = h; } }
+    const yaw = square + clamp(near(course - square), -0.35, 0.35), far = this.rail(p.x, p.z, yaw), turn = Math.abs(near(yaw - s.yaw));
+    if (far > 14 || this.clear(p.x, p.z, yaw, far + 9, true) < far + 8.5 || soaked(x + Math.sin(yaw) * (far + 4), z + Math.cos(yaw) * (far + 4))) return null;
+    this.vault = { t: 0, yaw, square, off: false, stage: far < 7 + turn * 3 ? far > 9 ? 'turn' : 'back' : 'run' };
+    return [s.speed, yaw];
+  }
+
+  /** Not this one: he looks for a way round. */
+  balk() { this.vault = null; this.shy = 8; this.stuck = 1; return null; }
+
+  /** Something stands between him and where he is going: along it for a while, the same way round each time, then on. */
+  detour(s, course) {
+    let most = -1e9;
+    for (let i = -11; i <= 11; i++) {
+      const c = course + i * 0.27, room = Math.min(this.clear(s.place.x, s.place.z, c, 16), soaked(s.place.x + origin.x + Math.sin(c) * 5, s.place.z + origin.z + Math.cos(c) * 5) ? 2 : 16);
+      const k = room - Math.abs(i) * 0.55 - (this.hand && Math.sign(i) === -this.hand ? 7 : 0);
+      if (k > most) { most = k; this.way = c; this.side = Math.sign(i); }
+    }
+    this.hand ||= this.side; this.stuck = 0; this.tries++;
+    this.round = 2.2 + this.tries * 0.7;
   }
 
   /** The heading with the most open ground, and of those the one that takes least turning. */
@@ -153,6 +225,61 @@ export class Will {
       this.thirst = 0.02; s.glance = 0; this.course = g.way + rand(-0.5, 0.5); this.begin('roam', rand(12, 20)); this.speed = 1.5;
       if (Math.random() < 0.6) h.say(Math.random() < 0.5 ? 'snort' : 'sigh');
     }
+  }
+
+  /**
+   * The cattle. He sees them, head up and ears hard forward, and blows; trots up with his neck arched and his tail up;
+   * canters after them; then works one that breaks away, between it and the others as a cutting horse does; lets it go,
+   * pulls up, snorts, shakes his neck and stands looking at them, very pleased with himself.
+   */
+  cows(dt, x, z, s, h) {
+    const C = this.cattle, b = C.band, p = s.place;
+    if (!b || b.far > 260) { this.cowWait = rand(60, 120); this.course = s.yaw; this.begin('roam', 14); this.speed = 1.6; return; }
+    if (this.part < 4 && (this.company || this.t > this.long || this.puff > 0.85)) { this.part = 4; this.t = 0; this.long = 1e9; this.said = 0; }
+    const dir = Math.atan2(b.x - p.x, b.z - p.z), off = near(dir - s.yaw), q = C.nearest(p.x, p.z), close = C.low;
+    h.keen = true; C.chased = this.part > 0 && this.part < 4;
+    if (this.part === 0) {
+      this.go(0, Math.abs(off) > 0.35 ? dir : null); h.point = off; s.glance = clamp(off, -0.8, 0.8);
+      if (!this.said && this.t > 1.3) { this.said = 1; h.say('snort'); }
+      if (this.t > 3.2) { this.part = 1; this.t = 0; s.glance = 0; }
+      return;
+    }
+    if (this.part === 1) { // up to them at a trot, showing off
+      h.proud = 1; h.pin = 0; this.go(3.7, dir);
+      if (close < 22 || this.t > 62) { this.part = 2; this.t = 0; this.cow = C.nearest(p.x, p.z, 'bull'); h.proud = 0; }
+      return;
+    }
+    if (this.part === 4) {
+      s.graze = 0; h.pin = 0; h.proud = this.t > 3.5 ? 0.6 : 0;
+      this.go(0, this.t > 4 && Math.abs(off) > 0.5 ? dir : null);
+      s.glance = this.t > 4 ? clamp(off, -0.8, 0.8) : 0; h.point = off;
+      if (this.said === 0 && this.t > 1) { this.said = 1; h.say('snort'); }
+      if (this.said === 1 && this.t > 3 && s.speed < 0.3 && !h.voice) { this.said = 2; h.say('shake'); }
+      if (this.t > 13) { this.cowWait = rand(150, 320); s.glance = 0; this.course = s.yaw + rand(-1.4, 1.4); this.begin('roam', 16); this.speed = 1.6; }
+      return;
+    }
+    const cow = this.cow ?? q, dx = cow.x - p.x, dz = cow.z - p.z, d = Math.hypot(dx, dz), to = Math.atan2(dx, dz), side = near(to - s.yaw);
+    h.point = side; h.proud = 0;
+    if (this.part === 2) { // after them
+      h.pin = 0.5;
+      let speed = clamp(cow.speed + (d - 8) * 0.55, 1.6, 7.4);
+      if (close < 5.5) speed = Math.min(speed, Math.max(0.6, q.speed * 0.8));
+      this.go(speed, to);
+      const stray = C.stray(8);
+      if (this.t > 5 && stray || this.t > 11) { this.part = 3; this.t = 0; this.cow = stray ?? cow; this.spell = rand(13, 24); }
+      return;
+    }
+    // working it: he keeps between it and the rest, and goes left and right as it does
+    h.pin = 0.75;
+    const ux = cow.x - b.x, uz = cow.z - b.z, u = Math.hypot(ux, uz) || 1, gx = cow.x - (ux / u) * 7.5 - p.x, gz = cow.z - (uz / u) * 7.5 - p.z, g = Math.hypot(gx, gz);
+    if (g > (s.speed > 1 ? 1.2 : 2.6)) {
+      let speed = clamp(g * 0.8 + cow.speed * 0.5, 1.3, 6.2);
+      if (close < 5 && Math.cos(Math.atan2(q.x - p.x, q.z - p.z) - Math.atan2(gx, gz)) > 0.6) speed = 0.8;
+      this.go(speed, Math.atan2(gx, gz)); s.graze = 0; s.glance = clamp(side, -0.8, 0.8);
+    } else { // in place: low in front, watching it, turning with it
+      this.go(Math.abs(side) > 0.35 && close > 4 ? 0.7 : 0, to); s.glance = clamp(side, -0.6, 0.6); s.graze = s.speed < 0.4 ? 0.26 : 0;
+    }
+    if (this.t > this.spell || d > 45 || this.t > 7 && u < 5) { this.part = 4; this.t = 0; this.long = 1e9; this.said = 0; s.graze = 0; }
   }
 
   /** The wild band: he calls, comes nearer, and stands off to watch. If they are on the move he runs along. */

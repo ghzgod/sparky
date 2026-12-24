@@ -13,7 +13,7 @@ export class Path {
   /** half: half the animal's width and a little air. */
   constructor(boxes, trees, half = HALF) {
     this.boxes = boxes; this.trees = trees; this.half = half; this.trunks = []; this.close = [];
-    this.bold = false; this.crash = null; this.point = { x: 0, z: 0 }; // ridden, he goes where he is put, and rails can break
+    this.bold = this.over = false; this.crash = null; this.point = { x: 0, z: 0 }; // ridden, he goes where he is put, and rails can break
   }
 
   /** Gathers what stands near (x, z): trunks within r, walls and rails within `long`. */
@@ -168,7 +168,7 @@ export class Path {
   guide(stride, speed, course) {
     const { x, z } = stride.place, far = 3 + stride.speed * 1.5, long = Math.max(far, halt(stride.speed) + 2);
     this.around(x, z, far + 6, long);
-    this.reckless = this.bold; // ridden, rails do not turn or slow him ahead of time
+    this.reckless = this.bold || this.over; // ridden, rails do not turn or slow him ahead of time
     if (!speed || course === null || (!this.trunks.length && !this.close.length)) { this.reckless = false; return [speed, course]; }
     // of the headings near the one asked for, the first that is open
     const open = (h, d, trunks) => Math.max(0, this.clear(x, z, h, d + CHEST, trunks) - CHEST); // from his middle, so a thin rail cannot slip in behind his chest as he turns

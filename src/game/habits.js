@@ -30,6 +30,7 @@ export class Habits {
     this.sour = 0; this.wary = 0; this.shy = 1; this.dodge = { up: 0, vu: 0, side: 0, vs: 0 }; // what he thinks of a brush on his face
     this.ear = [{ at: 0, next: 1, to: 0 }, { at: 0, next: 2, to: 0 }];
     this.point = null; // the direction, from his nose, of what he listens to
+    this.keen = false; this.pin = 0; this.proud = 0; // eyes and ears on the cattle: ears hard forward or laid back, neck arched and tail up
     this.mouth = new THREE.Vector3();
     this.tuft = tuft(face.jaw2.frame); face.jaw2.add(this.tuft);
   }
@@ -69,7 +70,7 @@ export class Habits {
     const s = this.stride, w = this.face.want, toss = s.toss, still = s.speed < 0.3;
     this.clock += dt; this.t += dt;
     const c = this.clock;
-    s.chin += ((this.act === 'drink' && still ? 0.5 : this.act === 'graze' ? this.out : 0) * Math.min(1, s.bow.a * 1.3) - s.chin) * (1 - Math.exp(-dt * 2.5));
+    s.chin += ((this.act === 'drink' && still ? 0.5 : this.act === 'graze' ? this.out : 0) * Math.min(1, s.bow.a * 1.3) + 0.22 * this.proud - s.chin) * (1 - Math.exp(-dt * 2.5));
     this.loved = Math.max(0, this.loved - dt); this.joy = Math.max(0, this.joy - dt * (this.loved ? 0 : 0.06));
     const bliss = this.loved ? this.joy : this.joy * 0.6;
     for (const k in w) w[k] = 0;
@@ -104,6 +105,8 @@ export class Habits {
       w[i ? 'earR' : 'earL'] = still ? e.to * (1 - bliss) + 0.95 * bliss : e.to * 0.35;
       w[i ? 'pinR' : 'pinL'] = clamp((s.speed - 8) / 6, 0, 0.55) + 0.3 * bliss;
     }
+    if (this.keen) { w.earL = w.earR = -0.12; w.pinL = w.pinR = Math.max(w.pinL, this.pin); }
+    up += 0.65 * this.proud;
 
     // flies: a swish of the tail, now and then a stamp of the ear
     this.fly -= dt;
@@ -178,7 +181,7 @@ export class Habits {
       this.say(s.speed > 6 ? 'snort' : still ? (bliss > 0.2 ? 'sigh' : r < 0.26 ? 'nicker' : r < 0.46 ? 'snort' : r < 0.6 ? 'yawn' : r < 0.78 ? 'shake' : r < 0.88 ? 'sigh' : 'whinny') : r < 0.45 ? 'snort' : r < 0.72 ? 'nicker' : 'whinny');
     }
     toss.yaw = yaw; toss.pitch += (pitch - toss.pitch) * (1 - Math.exp(-dt * 6)); toss.roll = roll;
-    toss.rise = Math.max(0.72 * d.up, 0.62 * g.up, proud); // his whole neck carries it up
+    toss.rise = Math.max(0.72 * d.up, 0.62 * g.up, proud, 0.16 * this.proud); // his whole neck carries it up
     this.face.tail.swing = tail; this.face.tail.lift += (up - this.face.tail.lift) * (1 - Math.exp(-dt * 3));
     this.face.update(dt);
   }

@@ -21,8 +21,8 @@ export function dogCircles(dog, out = []) {
 
 export class Walker {
   /** `herd`: where the horses are (its ghost is Sparky). `pups`: () => the dogs. */
-  constructor({ ground, blockers, trees, herd, pups }) {
-    this.ground = ground; this.herd = herd; this.pups = pups;
+  constructor({ ground, blockers, trees, herd, cattle, pups }) {
+    this.ground = ground; this.herd = herd; this.pups = pups; this.cattle = cattle;
     this.path = new Path(blockers, trees, R);
     this.on = false;
     this.place = new Vector3(); // her feet
@@ -50,6 +50,7 @@ export class Walker {
     add(this.herd.ghost.c);
     if (this.herd.placed) for (const h of this.herd.horses) if (Math.hypot(h.x - x, h.z - z) < far + 4) add(h.c);
     this.pups().forEach((d, i) => add(dogCircles(d, (this.dogs[i] ??= []))));
+    this.cattle?.circles(x, z, far, m, true);
   }
 
   /** Pushes a point out of whatever it overlaps, sliding it along. Animals move it at most `give` at a time; walls and trunks win. Returns how deep it still is in those. */
