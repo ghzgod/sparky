@@ -447,7 +447,7 @@ export class Body {
     // his back folds and opens with his gallop: folded while the hind feet swing under him, long while they push
     const run = soft(u, 3.2, 8), swing = Math.cos(2 * PI * (this.phase + this.order[0] + 0.12)) * run;
     this.gather += (swing - this.gather) * ease(dt, 30);
-    const wig = Math.sin(this.beat) * Math.max(this.wiggle, 0.22 * this.wagging), turned = soft(Math.abs(S.roll.v), 0.5, 1.6), bean = this.hips.to(this.bean * (1 - turned), dt, 0.34), flex = S.flex.v + this.gather * (this.gather > 0 ? 0.25 : 0.17) + 0.02 * run, bend = S.bend.v + this.arc.to(clamp(this.spin / Math.max(u, 0.9) * 0.13 + this.heading * 0.10, -0.27, 0.27), dt, 0.15) + wig * 0.20 * turned + (this.going && u < 3 ? Math.sin(2 * PI * this.phase) * 0.028 : 0);
+    const wig = Math.sin(this.beat) * Math.max(this.wiggle, 0.22 * this.wagging), turned = soft(Math.abs(S.roll.v), 0.5, 1.6), bean = this.hips.to(this.bean * (1 - turned), dt, 0.34), flex = S.flex.v + (this.gather * (this.gather > 0 ? 0.25 : 0.17) + 0.02 * run) * (this.other ? 0.6 : 1), bend = S.bend.v + this.arc.to(clamp(this.spin / Math.max(u, 0.9) * 0.13 + this.heading * 0.10, -0.27, 0.27), dt, 0.15) + wig * 0.20 * turned + (this.going && u < 3 ? Math.sin(2 * PI * this.phase) * 0.028 : 0);
     const roll = S.roll.v + lean + across, r = Math.abs(S.roll.v);
     // a shake starts at his nose and runs down his back: each part follows the one before it
     for (let i = 0; i < 5; i++) this.wave[i] += ((i ? this.wave[i - 1] : this.shake) - this.wave[i]) * ease(dt, 22);
@@ -456,7 +456,7 @@ export class Body {
     // lying on his side or back, he rests on whichever part of him is lowest
     const wide = 0.115 * broad, deep = 0.165 * tall, low = r > 0.02 ? Math.hypot(deep * Math.cos(r), wide * Math.sin(r)) : 0, rolled = soft(r, 0.15, 1);
     const drop = lerp(S.drop.v, MID.y - low - 0.006 * tall, rolled), low2 = Math.min(this.dip, 1.75) / 1.75;
-    const up = MID.y - drop + b.y - (u > 0.3 ? 0.036 * tall * soft(u, 0.3, 7) : 0) + this.hop - low2 * 0.035 * tall + this.propped, tip = slope + S.pitch.v + b.a + low2 * 0.20; // he gives at the shoulders to get his nose down
+    const up = MID.y - drop + b.y - (u > 0.3 ? (this.other ? 0.016 : 0.036) * tall * soft(u, 0.3, 7) : 0) + this.hop - low2 * 0.035 * tall + this.propped, tip = slope + S.pitch.v + b.a + low2 * 0.20; // he gives at the shoulders to get his nose down
     const T = q1, { q, p, rest } = this, K = this.contact;
     const place = (dy, dp) => {
       a1.set(wig * 0.018 * len * turned + S.shift.v * broad, up + dy, MID.z + S.back.v); T.setFromEuler(e1.set(tip + dp, 0, roll, 'YXZ'));

@@ -39,7 +39,7 @@ export function silkGeometry(buffer, count, bones) {
 }
 
 /** width: half a lock, in m of his own size. strands: how many each lock is split into. hang: how far a lock's end sinks, as a part of its length. */
-export function makeSilk(maps, { tint = (c) => c, width = 0.0085, strands = 15, hang = 0.22, sheen = 0 } = {}) {
+export function makeSilk(maps, { tint = (c) => c, width = 0.0064, strands = 11, hang = 0.22, sheen = 0 } = {}) {
   const m = new StrandMaterial(0.24, 0.35, 0.16), lock = attribute('_lock', 'vec4'), t = lock.x, side = lock.y, id = lock.z, long = lock.w, r = hash(id.add(7)), aux = texture(maps.aux, uv());
   const sway = uniform(new THREE.Vector3()), T = varying(t), S = varying(side), R = varying(r), I = varying(id), px = varying(pixelAt(positionLocal));
   m.side = THREE.DoubleSide; m.sheen = sheen;
@@ -56,18 +56,18 @@ export function makeSilk(maps, { tint = (c) => c, width = 0.0085, strands = 15, 
   m.opacityNode = Fn(() => {
     const d = fract(u).sub(0.5).abs().mul(2), ends = one.mul(0.42).add(0.60), left = float(1).sub(T.div(ends));
     const strand = smoothstep(-0.05, 0.05, left.sub(0.02)).mul(smoothstep(0.02, -0.10, d.sub(left.mul(0.9).add(0.34)))), whole = smoothstep(1.02, 0.9, S.abs().mul(0.8).add(T.mul(T).mul(0.75)));
-    return mix(whole, strand, fine).mul(smoothstep(-0.02, 0.06, T.sub(one.mul(0.14)))); // no straight edge where a lock leaves the skin
+    return mix(whole, strand, fine).mul(smoothstep(-0.02, 0.06, T.sub(one.mul(one).mul(0.46)))); // no straight edge where a lock leaves the skin: each hair begins at a place of its own
   })();
   m.alphaTest = 0.45;
   m.alphaToCoverage = true; // soft edges on every hair
   m.receivedShadowPositionNode = positionWorld.add(normalWorld.mul(0.022)); // the outer hair takes the light, not the shadow of the skin it lies on
   m.colorNode = Fn(() => {
-    hairShift.assign(one.sub(0.5).mul(0.22)); hairGloss.assign(one.mul(0.35).add(0.35)); hairThin.assign(T.mul(0.8));
+    hairShift.assign(one.sub(0.5).mul(0.22)); hairGloss.assign(one.mul(0.28).add(0.22)); hairThin.assign(T.mul(0.8));
     const c = tint(texture(maps.color, uv()).rgb).toVar();
-    const deep = smoothstep(0, 0.55, T).mul(0.42).add(0.58);
+    const pale = smoothstep(0.10, 0.45, dot(c, vec3(0.33))), deep = smoothstep(0, 0.5, T).oneMinus().mul(mix(float(0.42), float(0.16), pale)).oneMinus(); // white hair lets the light down to its roots
     return c.mul(deep).mul(mix(float(1), one.mul(0.30).add(0.85), fine)).mul(R.mul(0.20).add(0.90));
   })();
-  m.aoNode = aux.r.mul(smoothstep(0, 0.6, T).mul(0.45).add(0.55));
+  m.aoNode = aux.r.mul(smoothstep(0, 0.6, T).mul(0.35).add(0.65));
   m.sway = sway;
   return m;
 }

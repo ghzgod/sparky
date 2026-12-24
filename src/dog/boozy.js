@@ -21,7 +21,7 @@ const FLUFF = {
     return p.z > h.z + 0.02 && p.y > h.y - 0.06 ? short : p.y < 0.24 ? short * 1.3 : 0; // the locks cover the rest of him
   },
 };
-export const loadBoozy = (how = {}) => loadPet('boozy', { coat: { ...COAT, skin: (maps, o) => COAT.skin(maps, { long: 0.006, sheen: 0.10, ...o }), eye: (e) => COAT.eye(e, { iris: 1.10, up: 0.15, hue: [0.050, 0.018, 0.007] }) }, hair: FLUFF, silk: { sheen: 0.10 }, locks: 9000, scale: 0.42, ...how });
+export const loadBoozy = (how = {}) => loadPet('boozy', { coat: { ...COAT, skin: (maps, o) => COAT.skin(maps, { long: 0.006, sheen: 0.10, ...o }), eye: (e) => COAT.eye(e, { iris: 1.26, up: 0.05, hue: [0.050, 0.018, 0.007] }) }, hair: FLUFF, silk: { sheen: 0.08 }, tag: { from: 0.40, to: 0.61, at: 0.575, deep: 0.073, r: 0.0235, color: 0x7c070d }, locks: 9000, scale: 0.42, ...how });
 
 const bark = (dog) => (dog.sound.index?.sprite?.yap ? 'yap' : 'yip');
 const SOUNDS = { bark, woo: bark, whine: 'peep', grunt: 'peep', growl: 'growlet', yip: 'yip', call: () => (R() < 0.75 ? 'boozy' : 'whistle2') };

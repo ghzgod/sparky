@@ -6,6 +6,7 @@ import { coatHairGeometry } from '../horse/strands.js';
 import { at } from '../files.js';
 import { makeCoat, makeEye, makeHairs, makeRest } from './look.js';
 import { Collar, oval, plate } from './collar.js';
+import { Tag } from './tag.js';
 import { Tongue } from './tongue.js';
 import { Sway, makeSilk, silkGeometry } from './silk.js';
 
@@ -56,9 +57,10 @@ async function loadNeck(name) {
  * coat: { skin(maps, how), eye(eyes), rest(kind) }. hair: { make(maps, how), length(point, random, { eyes, bones }) }.
  * neck: the collar's { long, color, ... } and tags(add, metal) what hangs from it, if it has <name>_neck.bin.
  * silk: { width, strands, hang, tint } for an animal with long hair in models/<name>_hair.bin, and locks how many of them to grow.
+ * tag: a tag at the throat of one whose hair hides the strap, see Tag.
  * scale: how big it is shown. Then root is a group that shrinks it, and rig the model inside, where the body moves it.
  */
-export async function loadPet(name, { shells = 4, hairs = 0, light = false, coat: look = COAT, hair = SHORT, tags, neck, silk, locks = 0, scale = 1 } = {}) {
+export async function loadPet(name, { shells = 4, hairs = 0, light = false, coat: look = COAT, hair = SHORT, tags, neck, silk, tag, locks = 0, scale = 1 } = {}) {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   const [gltf, color, aux, lists, strap, grown] = await Promise.all([loader.loadAsync(`${BASE}models/${name}.glb`), map(light ? `${name}_half` : name, true), map(light ? `${name}_aux_half` : `${name}_aux`, false), fetch(at(`models/${name}.bin`)).then((r) => r.arrayBuffer()).then((b) => new Uint32Array(b)), neck ? loadNeck(name) : null, silk && locks ? fetch(at(`models/${name}_hair.bin`)).then((r) => r.arrayBuffer()) : null]);
@@ -88,8 +90,8 @@ export async function loadPet(name, { shells = 4, hairs = 0, light = false, coat
   }
   const tongue = meshes.tongue ? new Tongue(bones, meshes.tongue, coat, meshes.teeth) : null;
   let sway = null;
-  if (grown) { meshes.silk = add(silkGeometry(grown, locks, coat.skeleton.bones.map((b) => b.name)), makeSilk(maps, { width: 0.0085 * Math.min(2, Math.sqrt(9000 / locks)), ...silk })); sway = new Sway(meshes.silk.material); }
-  const collar = strap ? new Collar(strap, { ...neck, tags }) : null;
+  if (grown) { meshes.silk = add(silkGeometry(grown, locks, coat.skeleton.bones.map((b) => b.name)), makeSilk(maps, { width: 0.0064 * Math.min(2, Math.sqrt(9000 / locks)), ...silk })); sway = new Sway(meshes.silk.material); }
+  const collar = strap ? new Collar(strap, { ...neck, tags }) : tag ? new Tag(coat, { ...tag, size: scale }) : null;
   if (collar) { rig.add(collar.group); meshes.collar = collar.band; }
   let root = rig;
   if (scale !== 1) { root = new THREE.Group(); root.scale.setScalar(scale); root.add(rig); }
