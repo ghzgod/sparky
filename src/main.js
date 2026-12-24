@@ -27,7 +27,10 @@ import { Will, wetAt } from './game/will.js';
 import { Brush, eyesOf, partOf } from './game/brush.js';
 import { Hand } from './game/hand.js';
 import { Skin } from './horse/skin.js';
-import { loadCuervo } from './dog/load.js';
+import { loadCuervo, loadPet } from './dog/load.js';
+import { CAT_COAT, whiskers } from './cat/look.js';
+import { Mommy } from './cat/mommy.js';
+import { makePerches } from './world/perches.js';
 import { Cuervo } from './dog/cuervo.js';
 import { Play } from './dog/play.js';
 import { Down } from './physics/down.js';
@@ -91,10 +94,10 @@ for (const m of horse.fur) m.material.reflectivity = 0;
 coatUniforms.fill.value = 2.1;
 camera.layers.enable(UNSEEN);
 for (const m of [horse.meshes.coatHairs, ...horse.fur, pup.meshes.hairs, ...pup.fur, bear.meshes.hairs, ...bear.fur]) m.layers.set(UNSEEN);
-let walker = null; // made further down, once the dogs are
+let walker = null, mommy = null; // made further down, once the dogs are; and she comes when the game is going
 const stride = new Stride(horse, gaits, ground), sound = new Sound(), dust = new Dust(scene);
 /** What he keeps his body out of: the trunks, and her when she is on foot. While she brushes him it is she who makes room, so he can swing his rump round. */
-const path = new Path(barn.blockers, { blockers: (x, z, r, out) => { trees.blockers(x, z, r, out); if (walker?.on && !brushingHim()) out.push({ x: walker.place.x, z: walker.place.z, r: 0.25 }); return out; } });
+const path = new Path(barn.blockers, { blockers: (x, z, r, out) => { trees.blockers(x, z, r, out); if (walker?.on && !brushingHim()) out.push({ x: walker.place.x, z: walker.place.z, r: 0.25 }); mommy?.block(out); return out; } });
 path.crash = barn.fence.arm(dust, sound);
 stride.put(START.x, START.z, 0);
 stride.solid = () => { if (opening.go) path.keep(stride); };
@@ -131,7 +134,8 @@ brush.onStroke = (b) => {
 /** Every dog in the game. One with a `picture` has a button to call him, the first at the bottom; one without has none. */
 const pack = [{ name: 'Cuervo', dog, pup, picture: 'cuervo.webp' }, { name: 'Boozy', dog: boozy, pup: bear, picture: 'boozy.webp' }];
 const here = () => pack.find((a) => a.dog.here)?.dog ?? null, called = () => pack.find((a) => a.dog.called)?.dog ?? null;
-walker = new Walker({ ground, blockers: barn.blockers, trees, herd, pups: () => pack.map((a) => a.dog) });
+const dogs = pack.map((a) => a.dog), dogsAndCat = [...dogs];
+walker = new Walker({ ground, blockers: barn.blockers, trees, herd, pups: () => (mommy?.underfoot ? dogsAndCat : dogs) });
 const pool = [0, 1, 2, 3].map(() => ({ x: 0, z: 0, r: 0, speed: 0 })), scares = []; // what birds get up from: him, the dogs, and her on foot
 const threats = () => { scares.length = 0; const add = (p, r, speed) => { const t = pool[scares.length]; t.x = p.x; t.z = p.z; t.r = r; t.speed = speed; scares.push(t); }; add(stride.place, 1.2, stride.speed); for (const a of pack) add(a.dog.place, 0.4, a.dog.body.speed); if (walker.on) add(walker.place, 0.4, walker.speed); return scares; };
 const birds = new Birds({ scene, ground, trees, sound, quality: tier, threats, press: (...a) => grass.press(...a) });
@@ -142,6 +146,30 @@ const beasts = [sparky, ...pack.map((a) => {
   return { skin: a.dog === dog ? hand.skin : new Skin(a.pup.coat, a.pup.index), dog: a.dog, eyes: eyesOf(a.pup.coat.skeleton, a.pup.eyes.map((e) => ['head', e.c, 0.014 * a.pup.scale])), circles, speed: () => a.dog.speed, place: () => a.dog.place, open: () => a.dog.speed < 0.5 && (walker.on ? walker.gap(circles()) < 2.2 : stride.speed < 0.3 && camera.position.distanceTo(a.dog.place) < 6.5) };
 })];
 dog.beast = sparky.skin; // what he lays his paw on
+
+// ------------------------------------------------------------------ Mommy, the barn cat: no button, she is just about the place
+/** Fetched once the game is going, so the start is no slower; her shaders are made before she is in the scene, so nothing stutters. */
+async function comeMommy() {
+  const pet = await loadPet('mommy', { ...DOG, hairs: DOG.hairs * 0.5, scale: 0.55, coat: CAT_COAT });
+  for (const m of [whiskers(pet), pet.meshes.hairs, ...pet.fur]) m.layers.set(UNSEEN);
+  const off = tier === 'low' ? null : new THREE.RenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType }), was = renderer.getRenderTarget(); // as the lens draws the scene
+  if (off) renderer.setRenderTarget(off);
+  const made = renderer.compileAsync(pet.root, camera, scene);
+  renderer.setRenderTarget(was);
+  await made; off?.dispose();
+  const her = new Mommy({ pet, perches: makePerches({ barn }), barn, stride, walker, camera, sound, trees, cuervo: dog, boozy });
+  scene.add(pet.root); pet.root.visible = false;
+  dogsAndCat.push(her);
+  for (const d of dogs) { // they know where she is: round her, and never through her
+    const apart = d.apart.bind(d), around = d.path.around.bind(d.path);
+    d.apart = (dt) => { apart(dt); her.crowd(d, dt); };
+    d.path.around = (x, z, r, long) => { around(x, z, r, long); if (d.doing !== 'tussle' && d.doing !== 'polite') her.block(d.path.trunks); };
+  }
+  beasts.push({ skin: new Skin(pet.coat, pet.index), dog: her, pup: pet, eyes: eyesOf(pet.coat.skeleton, pet.eyes.map((e) => ['head', e.c, 0.014 * pet.scale])), circles: () => her.circles(), speed: () => her.speed, place: () => her.place,
+    open: () => her.reachable && her.speed < 0.5 && (walker.on ? walker.gap(her.circles()) < 2.2 : stride.speed < 0.3 && camera.position.distanceTo(her.place) < 6.5) });
+  her.fuzz = pet.meshes.hairs.geometry.instanceCount;
+  mommy = her;
+}
 const play = new Play({ scene, ground, big: dog, small: boozy, horse: stride, clear: (x, z) => { path.around(x, z, 3); return path.open(x, z, 0.5) && path.clear(x, z, 0, 0.8) > 0.7 && path.clear(x, z, Math.PI, 0.8) > 0.7; } });
 play.drop(0, 9, 2, 8); // somewhere in the yard
 const down = new Down({ ground, boxes: barn.blockers, trees, dogs: pack.map((a) => a.dog), mass: [30, 30] }); // Boozy too is worked out at the size he was modeled
@@ -189,6 +217,12 @@ function draw() {
     const off = camera.position.distanceTo(d.place);
     body.meshes.hairs.geometry.instanceCount = Math.round(fuzz * clamp(1.6 / Math.max(off - 0.4, 0.1), 0.2, 1)); body.meshes.hairs.visible = off < 9;
     for (const m of body.fur) m.visible = off < 4;
+  }
+  if (mommy) {
+    const off = camera.position.distanceTo(mommy.place), body = mommy.pet;
+    body.meshes.hairs.geometry.instanceCount = Math.round(mommy.fuzz * clamp(1.2 / Math.max(off - 0.3, 0.1), 0.2, 1)); body.meshes.hairs.visible = off < 7;
+    for (const m of body.fur) m.visible = off < 3.5;
+    body.meshes.whiskers.visible = off < 5;
   }
   traced?.update(); post.render(); traced?.after(post.depth); }
 function fit() {
@@ -246,6 +280,7 @@ function toBarn() {
   pack.forEach((a, i) => { a.dog.free(); a.dog.put(-0.5 - i, START.z - 3.4, 0); a.dog.begin('follow', 1e9); });
   horse.sim.reset = true;
   barn.doors.set(0);
+  mommy?.settle();
   Object.assign(opening, { t: 0, on: true, go: false });
   input.enabled = false;
   root.classList.remove('riding');
@@ -552,7 +587,7 @@ input.claim = (e) => {
   return true;
 };
 const letGo = (e) => { if (e.pointerId === owner) { owner = null; hand.lift(); root.classList.remove('rubbing'); } };
-addEventListener('pointermove', (e) => { if (e.pointerId === owner) { if (hand.active) hand.move(e.clientX, e.clientY); else pet(e.clientX, e.clientY, e.pointerType); } else if (e.pointerType === 'mouse' && !e.buttons && (here() || walker.on) && e.target === renderer.domElement && performance.now() - sniffed > 60) { sniffed = performance.now(); root.classList.toggle('over-him', !!under(e.clientX, e.clientY)); } });
+addEventListener('pointermove', (e) => { if (e.pointerId === owner) { if (hand.active) hand.move(e.clientX, e.clientY); else pet(e.clientX, e.clientY, e.pointerType); } else if (e.pointerType === 'mouse' && !e.buttons && (here() || walker.on || mommy?.reachable) && e.target === renderer.domElement && performance.now() - sniffed > 60) { sniffed = performance.now(); root.classList.toggle('over-him', !!under(e.clientX, e.clientY)); } });
 addEventListener('pointerup', letGo); addEventListener('pointercancel', letGo);
 addEventListener('blur', () => { if (owner !== null) letGo({ pointerId: owner }); });
 let sniffed = 0;
@@ -562,7 +597,7 @@ function padHand() {
   const a = input.using === 'pad' && input.pressed(0) ? beasts.filter(petable).sort((p, q) => walker.on ? walker.gap(p.circles()) - walker.gap(q.circles()) : p.dog.far - q.dog.far)[0] : null;
   if (!a || !(walker.on || a.dog.here)) { if (palm.on) { palm.on = false; hand.lift(); } return; }
   if (!palm.on) {
-    if (a.dog) pack.find((p) => p.dog === a.dog).pup.bones.head.getWorldPosition(spot).lerp(a.dog.place, 0.18); else spot.copy(stride.place).setY(stride.place.y + 1.2);
+    if (a.dog) (a.pup ?? pack.find((p) => p.dog === a.dog).pup).bones.head.getWorldPosition(spot).lerp(a.dog.place, 0.18); else spot.copy(stride.place).setY(stride.place.y + 1.2);
     const q = spot.project(camera); palm.x = (q.x * 0.5 + 0.5) * innerWidth; palm.y = (0.5 - q.y * 0.5) * innerHeight; palm.on = pet(palm.x, palm.y, 'pad');
     if (!palm.on) return;
   }
@@ -643,6 +678,7 @@ function step(dt) {
   play.update(dt);
   for (const a of pack) a.dog.update(dt);
   down.update(dt);
+  mommy?.update(dt);
   for (const a of pack) { a.pup.sway?.update(dt, a.dog.place, a.dog.body.yaw, a.pup.scale, horse.sim.wind); }
   share.time.value = clock;
   const p = stride.place, breeze = 0.95 + 0.35 * Math.sin(clock * 0.31) + 0.2 * Math.sin(clock * 0.83 + 1);
@@ -735,7 +771,7 @@ function resize() {
   return fresh;
 }
 
-window.sparky = { play, down, birds, THREE, renderer, scene, camera, horse, stride, walker, pack, beasts, stance, setView, barn, sky, eye, input, opening, step, frame, origin, trees, grass, path, sound, pools, herd, habits, will, brush, groom, dog, hand, whistle, lesson, get quiet() { return quiet; }, set quiet(v) { quiet = v; }, get ratio() { return ratio; }, tier, gpu, go, draw, traced, quick, get post() { return post; }, setPost: (p) => { post = p; }, frames: 0 };
+window.sparky = { get mommy() { return mommy; }, play, down, birds, THREE, renderer, scene, camera, horse, stride, walker, pack, beasts, stance, setView, barn, sky, eye, input, opening, step, frame, origin, trees, grass, path, sound, pools, herd, habits, will, brush, groom, dog, hand, whistle, lesson, get quiet() { return quiet; }, set quiet(v) { quiet = v; }, get ratio() { return ratio; }, tier, gpu, go, draw, traced, quick, get post() { return post; }, setPost: (p) => { post = p; }, frames: 0 };
 const still = ask.has('still');
 let last = performance.now(), shown = 0, due = 0;
 // one full round behind the loading page, so nothing is built while she watches
@@ -760,7 +796,7 @@ renderer.setAnimationLoop(async () => {
   if (shown < 6) rehearse(true); else if (shown === 6) rehearse(false);
   draw();
   window.sparky.frames = ++shown;
-  if (shown === 8) { opening.t = 0; root.classList.add('ready'); document.title = 'Sparky'; setTimeout(keep, 4000); }
+  if (shown === 8) { opening.t = 0; root.classList.add('ready'); document.title = 'Sparky'; setTimeout(keep, 4000); comeMommy().catch((e) => console.warn('no Mommy', e)); }
   if (shown > 90) balance(ms);
   if (shoot) {
     shoot = false;

@@ -3,6 +3,7 @@
 - **Horse mesh:** [Horse](https://blendswap.com/blend/17172) by Tarnyloo, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: proportions, legs, feet, chest, skin weights, coat and hair are all reworked.
 - **Rigged file it came in:** [Horse Rigged All Gaits](https://blendswap.com/blend/28627) by fdoss001 (skeleton and skin weights), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 - **Boxer mesh:** [Blue eyed boxer dog](https://sketchfab.com/3d-models/8a495827f4c245889ce9be6526e429cd) by PusztaiAndras, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: head, ears, tail and proportions reshaped, and the skeleton, mouth, eyes, collar and coat made new.
+- **Cat mesh:** [Cat V1](https://sketchfab.com/3d-models/a5d9778c558f4f43923753d4401bf5e1) by SD Designer, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: reshaped and repainted.
 - **Hand:** the generic hand of [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles), MIT. Changed here: smoothed, and given a forearm, nails and skin.
 - **Rendering:** [three.js](https://github.com/mrdoob/three.js), MIT.
 - **Physics:** [Rapier](https://github.com/dimforge/rapier) by Dimforge, Apache 2.0.

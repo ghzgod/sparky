@@ -15,6 +15,10 @@ const ramp = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t *
 // one fixed sequence, so the barn is the same barn every visit
 let seed = 0;
 const rnd = (a = 0, b = 1) => a + (b - a) * random(seed++, 913);
+/** Built out of its own run of numbers, so that what is added later leaves every older board and bale as it was. */
+const aside = (from, build) => { const keep = seed; seed = from; build(); seed = keep; };
+// what a cat can get up on, as built: bales with the shape of their tops, and flat wood
+const bales = [], ledges = [];
 
 // ---------------------------------------------------------------- roof shape
 const RIDGE = 8.0, KNEE_X = 4.4, KNEE_Y = 6.55, EAVE_X = 6.9, EAVE_Y = 4.3;
@@ -356,7 +360,28 @@ function stallWall(wood, iron, along, at, from, to, high) {
   const top = high + 0.95;
   for (let u = from + 0.09; u < to - 0.05; u += 0.135) tube(iron, [P(u, high + 0.08), P(u, top)], 0.011, 5, { tint: BARS });
   set(from, top, -0.045, to, top + 0.09, 0.045, 'u', { tint: [0.78, 0.68, 0.58] });
+  if (along === 'x') ledges.push({ kind: 'rail', x0: from, x1: to, z0: at - 0.045, z1: at + 0.045, y: top + 0.09 }); // the ones along z have the loft's ledger sitting on them
 }
+
+/** A cap board on every shut half door, and beside two of them a lidded grain box, the step up to it. */
+function catLedges(wood) {
+  const cap = { tint: [0.78, 0.68, 0.58] };
+  for (const sx of [-1, 1]) for (let k = 1; k < 5; k++) {
+    const mid = -4 * k - 2;
+    board(wood, sx * 1.905, 1.388, mid - 0.62, sx * 2.055, 1.423, mid + 0.62, 2, cap); // post to post
+    ledges.push({ kind: 'cap', x0: Math.min(sx * 1.905, sx * 2.055), x1: Math.max(sx * 1.905, sx * 2.055), z0: mid - 0.62, z1: mid + 0.62, y: 1.423 });
+  }
+  for (const [sx, z0, z1] of GRAIN) {
+    const x0 = Math.min(sx * 1.56, sx * 1.89), x1 = Math.max(sx * 1.56, sx * 1.89), tint = [0.82, 0.73, 0.62];
+    for (let y = 0.02; y < 0.5; y += 0.163) {
+      for (const z of [z0 + 0.02, z1 - 0.045]) board(wood, x0 + 0.015, y, z, x1 - 0.015, y + 0.155, z + 0.025, 0, { tint });
+      for (const x of [x0 + 0.015, x1 - 0.04]) board(wood, x, y, z0 + 0.045, x + 0.025, y + 0.155, z1 - 0.045, 2, { tint });
+    }
+    board(wood, x0, 0.515, z0, x1, 0.55, z1, 2, cap);
+    ledges.push({ kind: 'box', x0, x1, z0, z1, y: 0.55 });
+  }
+}
+const GRAIN = [[-1, -5.34, -4.76], [1, -9.34, -8.76]]; // side, and from where to where; no deeper into the aisle than the buckets
 
 function inside(wood, iron, straw) {
   const dark = { tint: [0.82, 0.75, 0.67] };
@@ -451,6 +476,7 @@ function bale(straw, x, y, z, turn, fuzz, fine = 1) {
   const c = Math.cos(turn), s = Math.sin(turn), place = (p) => V(x + p.x * c + p.z * s, y + H + p.y, z - p.x * s + p.z * c);
   const gold = rnd(0.82, 1.18), green = rnd(-0.1, 0.12), tint = [(1.34 - green) * gold, 1.22 * gold, 0.78 * gold];
   const faces = [[0, 1, 2], [0, -1, 2], [1, 1, 0], [1, -1, 0], [2, 1, 0], [2, -1, 0]], half = [L, H, W];
+  const top = { x, y, z, turn, nu: 0, nw: 0, lift: [] }; bales.push(top); // lift: heights of the top face, a grid nu by nw
   for (const [axis, side, u] of faces) {
     const w = 3 - axis - u, ids = [], nu = u === 0 ? 4 + 5 * fine : 2 + 3 * fine, nw = 3 + fine, ou = rnd(), ov = rnd();
     for (let j = 0; j <= nw; j++) for (let i = 0; i <= nu; i++) {
@@ -462,6 +488,7 @@ function bale(straw, x, y, z, turn, fuzz, fine = 1) {
       const cinch = Math.abs(Math.abs(p.x) - 0.22) < 0.04 && axis !== 0 ? -0.016 : 0;
       const lump = (random(Math.round(p.x * 13) + Math.round(p.y * 17) * 57, Math.round(p.z * 15) + Math.floor(x * 50)) - 0.5) * 0.036;
       p.addScaledVector(n, lump + cinch);
+      if (axis === 1 && side > 0) { top.nu = nu; top.nw = nw; top.lift.push(y + H + p.y); }
       const wp = place(p), wn = V(n.x * c + n.z * s, n.y, -n.x * s + n.z * c);
       const shade = (0.45 + 0.55 * ramp(-H, H * 0.6, p.y)) * (axis === 0 ? 0.8 : 1);
       ids.push(straw.vert(wp, wn, q[w] * 1.3 + ou, q[u] * 1.3 + ov, tint, [0, 0, 0, 0], occlusion(wp.x, wp.y + 0.1, wp.z) * shade));
@@ -725,7 +752,7 @@ async function textures(quality) {
 const breathe = () => new Promise((r) => setTimeout(r));
 
 export async function makeBarn({ quality = 'medium' } = {}) {
-  seed = 0;
+  seed = 0; bales.length = ledges.length = 0;
   const maps = await textures(quality);
   const mats = materials(maps, quality);
   const piles = Object.fromEntries(['wood', 'roof', 'iron', 'straw', 'floor', 'glow', 'water'].map((k) => [k, new Pile()]));
@@ -748,6 +775,8 @@ export async function makeBarn({ quality = 'medium' } = {}) {
   bale(straw, -3.5, 0, -2.9, 1.3, 90 * lot);
   for (const sx of [-1, 1]) for (let k = 0; k < 14; k++) bale(straw, sx * rnd(3.2, 5.6), 3.23 + (k % 3 === 2 ? 0.37 : 0), -1 - Math.floor(k / 3) * 1.15 - (sx > 0 ? 7 : 0) - rnd(0, 0.1), Math.PI / 2 * (k % 2) + rnd(-0.15, 0.15), 6, 0);
   bale(straw, -0.5, 4.47, -0.7, 0.15, 30); bale(straw, 0.55, 4.47, -0.85, -0.3, 30);
+  aside(61000, () => { for (const row of [2, 3]) bale(straw, -5.9, row * 0.37, -3.35, Math.PI / 2, 45 * lot); }); // two up at the back wall, the way to the rail over it
+  aside(62000, () => catLedges(wood));
   await breathe();
 
   // floor, and loose straw on it and spilling out of the door
@@ -770,14 +799,17 @@ export async function makeBarn({ quality = 'medium' } = {}) {
 
   const group = new THREE.Group();
   group.name = 'barn';
+  const solids = []; // the wood and iron, closed doors and all, for whoever has to find a way through the air
   const mesh = (pile, material, cast = true, parent = group) => {
     const m = new THREE.Mesh(pile.build(), material);
+    if (pile !== straw && pile !== floor && pile !== glow && pile !== water && pile !== roof) solids.push(m);
     m.castShadow = cast; m.receiveShadow = material !== mats.glow;
     parent.add(m);
     return m;
   };
   mesh(wood, mats.wood); await breathe();
   group.add(...fences.build(rails, mats.wood));
+  solids.push(fences.mesh);
   mesh(roof, mats.roof); mesh(iron, mats.iron); mesh(straw, mats.straw);
   mesh(floor, mats.floor, false); mesh(glow, mats.glow, false); mesh(water, mats.water, false);
 
@@ -804,11 +836,14 @@ export async function makeBarn({ quality = 'medium' } = {}) {
     box(-6.5, -2.9, -3.6, -0.1), // feed bay
     box(-3.85, -2.75, -1.1, -0.4), box(-3.85, -3.15, -3.45, -2.35),
     box(-1.84, -1.48, -4.53, -4.17), box(1.52, 1.88, -8.58, -8.22),
+    ...GRAIN.map(([sx, z0, z1]) => box(Math.min(sx * 1.56, sx * 1.89), Math.max(sx * 1.56, sx * 1.89), z0, z1)),
   );
   const shut = [box(-2, 0, 0.06, 0.18), box(0, 2, 0.06, 0.18)];
   blockers.push(...shut);
 
+  let wide = 0;
   const set = (open) => {
+    wide = open;
     const o = ramp(0, 1, open);
     for (let k = 0; k < 2; k++) {
       const x = (k ? 1 : -1) * 1.93 * o;
@@ -832,5 +867,5 @@ export async function makeBarn({ quality = 'medium' } = {}) {
     return x > 1.75 ? y > 2.72 : y > 3.95 - Math.max(0, x - 1);
   };
 
-  return { group, doors: { set }, blockers, lamp, fence: fences, solid };
+  return { group, doors: { set, get open() { return wide; } }, blockers, lamp, fence: fences, solid, solids, bales: [...bales], ledges: [...ledges] };
 }

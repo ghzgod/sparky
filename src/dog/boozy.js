@@ -34,9 +34,9 @@ export class Boozy extends Dog {
 
   odds(pool) {
     const pal = this.pal, up = pal?.body.pose === 'stand';
-    return { follow: 6, sniff: 1.2, watch: 1, beg: 0.9, zoom: 0.8 * (1 - this.puff) ** 2, bow: 0.8 * (1 - this.puff), rest: 0.2 + 2.5 * this.puff, stretch: this.puff < 0.2 ? 0.4 : 0, drink: pool ? 1 + 2 * this.puff : 0, lord: pal ? 2.2 : 0, nip: up ? 1.1 : 0 };
+    return { follow: 6, sniff: 1.2, watch: 1, beg: 0.9, zoom: 0.8 * (1 - this.puff) ** 2, bow: 0.8 * (1 - this.puff), rest: 0.2 + 2.5 * this.puff, stretch: this.puff < 0.2 ? 0.4 : 0, drink: pool ? 1 + 2 * this.puff : 0, lord: pal ? 2.2 : 0, nip: up ? 1.1 : 0, tussle: this.cat?.fair && Math.hypot(this.cat.place.x - this.place.x, this.cat.place.z - this.place.z) < 9 ? 3.5 : 0 };
   }
-  lasts() { return { ...super.lasts(), follow: 8 + R() * 10, beg: 5, lord: 12, nip: 9 }; }
+  lasts() { return { ...super.lasts(), follow: 8 + R() * 10, beg: 5, lord: 12, nip: 9, tussle: 30 }; }
   roam() { this.side = R() < 0.8 ? this.side : -this.side; this.begin('follow', 8 + R() * 9); }
   firsts() { return ['follow', 'scout', 'zoom', 'bow', 'beg', 'lord', 'nip', 'sniff', 'shake']; }
   choose() { if (this.her?.on && this.her.speed > 0.3) this.begin('follow', 6); else super.choose(); }
@@ -91,6 +91,39 @@ export class Boozy extends Dog {
   begin(doing, long) {
     if (doing === 'lord' || doing === 'nip') this.to = this.pal;
     super.begin(doing, long);
+  }
+
+  /** Mommy. Down in front, a bark, a bat at her, and on top of her if she lets him, which she does not. */
+  tussle(dt) {
+    const c = this.cat, p = this.place, b = this.body;
+    if (!c || this.stride.speed > 1) { this.t = 99; return; }
+    const d = Math.hypot(c.place.x - p.x, c.place.z - p.z);
+    b.look = this.eyed.set(c.place.x, c.place.y + 0.2, c.place.z); b.wag = 1;
+    if (!this.part) { // up to her
+      if (!c.grounded) { this.t = 99; return; }
+      this.goal.set(c.place.x, 0, c.place.z);
+      if (d > 0.85) { this.go(c.place.x, c.place.z, 2.2, 0.75); if (this.t > 8) this.t = 99; return; }
+      this.part = 1; this.t = 0; this.utter('yip'); c.cross(this);
+      return;
+    }
+    if (c.up > 0.25) { // up where he cannot come: he stands under it and peeps
+      if (this.part !== 4) { this.part = 4; this.t = 0; this.peeped = 0.5; const a = Math.atan2(p.x - c.place.x, p.z - c.place.z); this.goal.set(c.place.x + Math.sin(a) * 0.7, 0, c.place.z + Math.cos(a) * 0.7); }
+      if (this.go(this.goal.x, this.goal.z, 1.2, 0.3) < 0.35 || this.t > 4) { this.face(c.place.x, c.place.z); this.want = 'sit'; }
+      b.look = this.eyed.set(c.place.x, c.place.y + 0.3, c.place.z);
+      this.peeped -= dt; if (this.peeped < 0) { this.peeped = 1 + R() * 1.4; this.utter('whine', { level: 0.6 }); }
+      if (this.t > 11) this.t = this.long + 1;
+      return;
+    }
+    if (d > 0.8 && this.part > 1) { this.go(c.place.x, c.place.z, 1.6, 0.7); return; }
+    this.face(c.place.x, c.place.z);
+    const beat = this.t % 2.2; this.want = beat < 1.1 ? 'bow' : 'stand';
+    for (const l of b.legs) if (l.k) l.pull = 0;
+    if (beat > 1.2 && beat < 1.9) { // a paw at her, one and then the other
+      this.part = 2; const l = b.legs.find((q) => q.k && q.s === (Math.floor(this.t / 2.2) % 2 ? 1 : -1)); l.pull = 1; b.box = Math.max(0, Math.sin((beat - 1.2) * 14));
+      if (!this.yipped) { this.yipped = true; this.utter(R() < 0.6 ? 'yip' : 'growl', { level: 0.7 }); }
+    } else { b.box = 0; this.yipped = false; }
+    if (beat >= 1.9) this.go(c.place.x, c.place.z, 1.4, 0.6); // and in, to pin her
+    if (this.t > 20) this.t = this.long + 1;
   }
 
   /** Look at me. */

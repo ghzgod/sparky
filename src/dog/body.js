@@ -68,7 +68,7 @@ const frame = (a, side, out) => { a4.copy(side).addScaledVector(a, -side.dot(a))
  * A tail of any length: a chain of springs carried by the hips. Each link wants to lie as it did at rest, lifted when
  * he is happy; it has weight, lags behind what he does, and stays on top of the ground.
  */
-class Tail {
+export class Tail {
   constructor(body, coat) {
     const names = []; for (let i = 1; body.bones[`tail${i}`]; i++) names.push(`tail${i}`);
     const at = names.map((n) => body.rest[n]), n = at.length;
@@ -282,7 +282,7 @@ export class Body {
     if (!able) speed = spin = 0;
     if (bears.length) this.spin = spin;
     // he comes round his haunches: slow, his hind feet mark time and his shoulders are carried round them
-    const yaw = near(this.yaw + this.spin * dt), sin = Math.sin(yaw), cos = Math.cos(yaw), side = spin * K.len * lerp(0.20, 0.07, soft(speed, 0.2, 2));
+    const yaw = near(this.yaw + this.spin * dt), sin = Math.sin(yaw), cos = Math.cos(yaw), side = spin * K.len * lerp(0.20, 0.07, soft(speed, 0.2, 2)) * (this.haunch ?? 1);
     a1.set(sin * speed + cos * side, 0, cos * speed - sin * side); if (able) a1.add(this.shove);
     a1.sub(v).clampLength(0, bears.length ? GRIP * dt : 0); v.add(a1);
     // how far he can go on these paws
@@ -310,8 +310,8 @@ export class Body {
     this.units(1 / this.size);
     this.clock += dt; this.shove.divideScalar(this.pace);
     this.carry(dt, speed, spin); this.shove.set(0, 0, 0);
-    const P = POSES[this.pose], S = this.s, K = this.k;
-    const early = this.pose === 'lie' && S.drop.v < 0.6 * P.drop * K.h && this.legs.some((l) => l.k && !l.free && (this.home(l, a1), Math.hypot(a1.x - l.at.x, a1.z - l.at.z) > 0.16 * K.leg)); // he sets his forepaws out before he lets himself down between them
+    const P = (this.poses ?? POSES)[this.pose], S = this.s, K = this.k; // poses, tempo, nodding: an animal of another kind brings its own
+    const early = P === POSES.lie && S.drop.v < 0.6 * P.drop * K.h && this.legs.some((l) => l.k && !l.free && (this.home(l, a1), Math.hypot(a1.x - l.at.x, a1.z - l.at.z) > 0.16 * K.leg)); // he sets his forepaws out before he lets himself down between them
     for (const k of Object.keys(STAND)) if (k !== 'time') { if (Array.isArray(P[k])) { S[k][0].to(P[k][0] * K.wide, dt, P.time * 0.5); S[k][1].to(P[k][1] * K.len * (P === POSES.lie && k === 'fore' ? this.tuck : 1), dt, P.time * 0.5); } else S[k].to(k === 'roll' || k === 'bend' ? P[k] * this.side : k === 'drop' ? P[k] * K.h * (early ? 0.3 : 1) : k === 'back' ? P[k] * K.len : P[k], dt, P.time); }
     S.air.v = soft(Math.abs(S.roll.v), 0.12, 0.95); // his legs come off the ground as he goes over, and find it again as he comes back
     this.walk(dt);
@@ -329,7 +329,7 @@ export class Body {
     if (still && this.going && legs.every((l) => l.down || l.free)) this.going = false;
     if (!still && !this.going && this.s.air.v < 0.1) { this.going = true; this.start(); legs.forEach((l, i) => { l.step = null; l.p = l.down ? Math.min(frac(this.phase + this.order[i]), i === this.sets ? 1 : 0.55) : 0.7; }); }
     this.gait = !this.going ? 'stand' : u < 1.45 ? 'walk' : u < 3.6 ? 'trot' : u < 5.8 ? 'canter' : 'gallop';
-    let [, T, D] = table(TEMPO, Math.max(u, 0.1));
+    let [, T, D] = table(this.tempo ?? TEMPO, Math.max(u, 0.1));
     this.T = T; this.D = D;
     const leg = this.k.leg, spans = [0.56, 0.46].map((m) => Math.min(D, m * leg / Math.max(u * T, 0.01))); // no more ground than his legs can span
     const F = [0, 0, 0, 0];
@@ -374,7 +374,7 @@ export class Body {
 
   /** He sets off: the paw that is farthest behind goes first, and at once. */
   start() {
-    let first = 0, most = -1; const [, , D] = table(TEMPO, Math.max(this.stepping, 0.1));
+    let first = 0, most = -1; const [, , D] = table(this.tempo ?? TEMPO, Math.max(this.stepping, 0.1));
     this.legs.forEach((l, i) => { if (!l.down || l.free) return; this.home(l, a1, 0.25); const off = Math.hypot(a1.x - l.at.x, a1.z - l.at.z); if (off > most) { most = off; first = i; } });
     this.phase = frac(D + 0.01 - this.order[first]); this.sets = first;
   }
@@ -466,7 +466,7 @@ export class Body {
     if (front > 0.01 || rear > 0.01 || S.drop.v > 0.05 || this.other) for (let i = 0; i < 6; i++) {
       const F = this.lowest(this.touch.front, HF), B = this.lowest(this.touch.rear, HB);
       F.gap -= this.propped; // resting on its head, its chest stays up that much
-      for (const l of this.legs) if (!l.free) { const g = p[l.names[4]].y + this.place.y - l.at.y - l.toe.y, on = l.k ? F : B; if (g < Math.min(on.gap, -0.002)) { on.gap = g; on.z = p[l.names[1]].z; } } // folded as far as it goes, a leg he stands on holds him up
+      for (const l of this.legs) if (!l.free && !l.folded) { const g = p[l.names[4]].y + this.place.y - l.at.y - l.toe.y, on = l.k ? F : B; if (g < Math.min(on.gap, -0.002)) { on.gap = g; on.z = p[l.names[1]].z; } } // folded as far as it goes, a leg he stands on holds him up
       const f = F.gap < 0 ? -F.gap : -F.gap * front, h = B.gap < 0 ? -B.gap : -B.gap * rear;
       let dy, dp = 0;
       if (front > 0.01 && Math.abs(F.z - B.z) > 0.12 * len) { dp = clamp(-(f - h) / (F.z - B.z), -0.2, 0.2); dy = h + dp * (B.z - MID.z - S.back.v); } else dy = Math.abs(f) > Math.abs(h) && F.gap < 0 ? f : h;
@@ -531,7 +531,7 @@ export class Body {
           return low();
         };
         let best = fold, least = low();
-        for (const d of [0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1, -1]) { const short = solve(fold + d); if (short < least - 0.001 && p[toes].distanceTo(toe) < 0.01) { least = short; best = fold + d; if (least <= 0) break; } }
+        for (const d of [0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1, -1]) { const short = solve(fold + d); if (short < least - 0.001 && p[toes].distanceTo(toe) < (this.firm ?? 0.01)) { least = short; best = fold + d; if (least <= 0) break; } }
         solve(best);
       }
     } else {
@@ -604,7 +604,7 @@ export class Body {
       q2.setFromAxisAngle(ahead, f); parts.forEach((n, i) => q[n].copy(q2).multiply(kept[i])); chain();
       const tip = (this._tip ??= V()).set(0, -0.012 * h0, 0.075 * h0).applyQuaternion(q[toes]).add(p[toes]);
       let gap = 9;
-      for (const [at, thick] of [[p[lower], 0.042], [p[foot], 0.034], [p[toes], 0.028], [tip, 0.012]]) gap = Math.min(gap, at.y + this.place.y - this.ground(this.place.x + sin * at.z + cos * at.x, this.place.z + cos * at.z - sin * at.x) - thick * h0);
+      for (const [at, thick] of [[p[lower], 0.042], [p[foot], 0.034], [p[toes], 0.028], [tip, 0.012]]) gap = Math.min(gap, at.y + this.place.y - this.ground(this.place.x + sin * at.z + cos * at.x, this.place.z + cos * at.z - sin * at.x) - thick * h0 * (this.plump ?? 1));
       return gap;
     };
     if (this.loose) l.over = 0;
@@ -636,6 +636,8 @@ export class Body {
     const side = (this._s ??= V()).copy(X).applyQuaternion(base);
     frame(w0, X, m1); frame(way, side, m2); m2.multiply(m1.transpose());
     const e = (this._e ??= V()).copy(e0).applyMatrix4(m2);
+    // a cat sits with hock almost beside hip, where that sideways line says nothing and the knee flips: hers goes the shortest way
+    if (this.limber && !l.k) e.copy(e0).applyQuaternion(base).applyQuaternion((this._qa ??= Q()).setFromUnitVectors((this._w1 ??= V()).copy(w0).applyQuaternion(base), way));
     if (splay) e.applyAxisAngle(way, splay * (way.y < 0 ? 1 : -1));
     const n0 = side0.crossVectors(w0, e0), n = (this._n ??= V()).crossVectors(way, e);
     const du = (this._du ??= V()).copy(way).multiplyScalar(cosA).addScaledVector(e, sinA);
@@ -661,7 +663,7 @@ export class Body {
     if (this.nose !== null) this.dip = clamp(this.dip + clamp((this.noseAt.y - (this.place.y + this.nose / this.size)) * 5.5, -1.6, 2.6) * dt, 0, 2.1); else this.dip = Math.max(0, this.dip - dt * (0.4 + this.dip * 4));
     const dip = this.dip, down = Math.min(dip, 1.75), run = soft(u, 2.5, 8);
     const keen = this.keen += ((this.look && !belly ? 1 : 0) - this.keen) * ease(dt, 6); // looking at somebody he carries his head, running for its own sake he reaches with it
-    const nod = this.going ? Math.sin(4 * PI * this.phase + 0.6) * 0.03 * soft(u, 0.3, 1) * (1 - run) + this.gather * 0.09 : 0;
+    const nod = this.going ? (Math.sin(4 * PI * this.phase + 0.6) * 0.03 * soft(u, 0.3, 1) * (1 - run) + this.gather * 0.09) * (this.nodding ?? 1) : 0;
     const proud = this.air2.to(this.proud, dt, 0.35); // chest out and head high (1), or head hung (-1)
     e1.set(S.pitch.v * 0.35 + S.neck.v + lerp(0.38, 0.12, keen) * run + down * 1.22 + nod + gp * 0.35 + this.bounce.a * 0.5 - proud * (proud > 0 ? 0.24 : 0.62) + this.jolt * 0.45, gy * 0.55, 0, 'YXZ'); q1.setFromEuler(e1); // the neck
     e1.set(S.head.v + gp + this.level.pitch.v * 0.4 + dip * 0.62 + nod * 0.5 + proud * (proud > 0 ? 0.12 : -0.12) + this.jolt * 0.75, gy, tilt + Math.sin(this.clock * 2 * PI * 4.6 + 0.9) * this.shake * 0.62, 'YXZ'); q2.setFromEuler(e1); // the head
