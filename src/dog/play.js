@@ -65,12 +65,12 @@ export class Play {
   }
   /** What this dog does in it. */
   turn(d, dt) { this[this.kind + (d === this.big ? 'Big' : 'Small')]?.(d, dt); }
-  watch(d, o, up = 0.8) { d.body.look = d.eyed.set(o.place.x + Math.sin(o.body.yaw) * 0.3 * o.reach, o.place.y + up * o.tall, o.place.z + Math.cos(o.body.yaw) * 0.3 * o.reach); }
+  watch(d) { d.meet('other'); }
 
   // ---------------------------------------------------------------- chase me
   chaseBig(d, dt) {
     const o = this.small, b = d.body, p = d.place, q = o.place, gap = flat(p, q), t = this.t;
-    b.wag = 1; this.watch(d, o);
+    b.wag = 1; this.watch(d);
     if (this.part === 'ask') { // down in front, his behind in the air and going: come and get me
       if (gap > 5 && !this.crept) { d.goal.copy(q); d.go(q.x, q.z, 4, 3.4); this.t = Math.min(t, 0.2); return; }
       this.crept = 1; d.face(q.x, q.z);
@@ -92,7 +92,7 @@ export class Play {
   }
   chaseSmall(d, dt) {
     const o = this.big, b = d.body, p = d.place, q = o.place, gap = flat(p, q), t = this.t;
-    this.watch(d, o, 0.7); b.wag = 0.7;
+    this.watch(d); b.wag = 0.7;
     if (this.part === 'ask') {
       if (o.body.pose !== 'bow' || t < 1.5) { b.proud = 1; b.wag = 0.3; d.face(q.x, q.z); return; } // he lets him wait
       b.proud = 0; b.nose = gap > 1.6 ? 0.10 : null; d.goal.copy(q); d.go(q.x, q.z, 5, 0.5); d.wish = Math.max(d.wish, 1.6);
@@ -121,7 +121,7 @@ export class Play {
     return false;
   }
   tugSmall(d, dt) {
-    const o = this.big, b = d.body, t = this.t; b.wag = 0.6; if (this.part !== 'fetch') this.watch(d, o, 0.75);
+    const o = this.big, b = d.body, t = this.t; b.wag = 0.6; if (this.part !== 'fetch') this.watch(d);
     if (this.part === 'fetch') { // it is his rope
       if (this.mine === undefined) this.mine = flat(d.place, this.rope.end(0)) < flat(d.place, this.rope.end(1)) ? 0 : 1;
       if (this.take(d, this.mine, dt)) this.next('offer');
@@ -136,7 +136,7 @@ export class Play {
     }
   }
   tugBig(d, dt) {
-    const o = this.small, b = d.body, t = this.t; b.wag = 0.9; if (this.part !== 'offer') this.watch(d, o, 0.8);
+    const o = this.small, b = d.body, t = this.t; b.wag = 0.9; if (this.part !== 'offer') this.watch(d);
     if (this.part === 'fetch') { const m = this.rope.middle; if (flat(d.place, m) > 2.4) { d.goal.copy(m); d.go(m.x, m.z, 2.6, 1.9); } else d.face(m.x, m.z); if (t > 14) { this.mine = undefined; this.end(false); } } else if (this.part === 'offer') {
       if (t > 0.7 && this.take(d, 1 - this.mine, dt)) { this.next('tug'); this.for = 9 + R() * 4; this.set = 0; }
       if (t > 12) { this.mine = undefined; this.end(false); }

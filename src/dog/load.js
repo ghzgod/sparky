@@ -6,6 +6,7 @@ import { coatHairGeometry } from '../horse/strands.js';
 import { at } from '../files.js';
 import { makeCoat, makeEye, makeHairs, makeRest } from './look.js';
 import { Collar, oval, plate } from './collar.js';
+import { Tongue } from './tongue.js';
 import { Sway, makeSilk, silkGeometry } from './silk.js';
 
 const BASE = import.meta.env.BASE_URL;
@@ -85,13 +86,14 @@ export async function loadPet(name, { shells = 4, hairs = 0, light = false, coat
     for (let i = 0; i < d.count; i++) d.setX(i, hair.length(p.fromBufferAttribute(P, i), d.getY(i), { eyes, bones: rest }));
     meshes.hairs = add(g, hair.make(maps, { size: scale }));
   }
+  const tongue = meshes.tongue ? new Tongue(bones, meshes.tongue, coat, meshes.teeth) : null;
   let sway = null;
   if (grown) { meshes.silk = add(silkGeometry(grown, locks, coat.skeleton.bones.map((b) => b.name)), makeSilk(maps, { width: 0.0085 * Math.min(2, Math.sqrt(9000 / locks)), ...silk })); sway = new Sway(meshes.silk.material); }
   const collar = strap ? new Collar(strap, { ...neck, tags }) : null;
   if (collar) { rig.add(collar.group); meshes.collar = collar.band; }
   let root = rig;
   if (scale !== 1) { root = new THREE.Group(); root.scale.setScalar(scale); root.add(rig); }
-  return { root, rig, bones, meshes, coat, fur, eyes, index, collar, sway, scale, name };
+  return { root, rig, bones, meshes, coat, fur, eyes, index, collar, tongue, sway, scale, name };
 }
 
 export const loadCuervo = (how = {}) => loadPet('cuervo', { coat: CUERVO_COAT, hair: CUERVO_HAIR, neck: { long: 0.556, wide: 0.0125, thick: 0.0046, color: [0.012, 0.150, 0.082] }, tags: cuervoTags, ...how });

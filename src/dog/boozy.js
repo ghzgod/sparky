@@ -55,7 +55,7 @@ export class Boozy extends Dog {
   lord(dt) {
     const b = this.body, o = this.to;
     if (!o) return;
-    b.proud = 1; b.wag = 0.2; b.look = this.eyed.set(o.place.x, o.place.y + 0.6 * o.tall, o.place.z);
+    b.proud = 1; b.wag = 0.2; this.meet('other');
     const sin = Math.sin(o.body.yaw), cos = Math.cos(o.body.yaw), x = o.place.x + sin * 0.75, z = o.place.z + cos * 0.75;
     if (!this.part) {
       this.goal.set(x, 0, z);
@@ -97,7 +97,7 @@ export class Boozy extends Dog {
   beg(dt) {
     const h = this.her, s = this.stride, c = this.camera.position, at = h?.on ? h.place : s.place, b = this.body;
     if (!this.part) { const a = Math.atan2(c.x - at.x, c.z - at.z) + this.side * 0.5, far = h?.on ? 1 : 2.1; this.goal.set(at.x + Math.sin(a) * far, 0, at.z + Math.cos(a) * far); this.part = 1; this.peeped = 0.6; }
-    b.look = this.eyed.set(c.x, c.y - 0.2, c.z); b.wag = 0.9;
+    this.meet('person'); b.wag = 0.9;
     if (this.go(this.goal.x, this.goal.z, 2, 0.3) < 0.4 || this.t > 3) {
       this.face(c.x, c.z); this.want = 'sit';
       this.peeped -= dt; if (this.peeped < 0) { this.peeped = 0.9 + R() * 1.3; this.utter('whine', { level: 0.6 }); }

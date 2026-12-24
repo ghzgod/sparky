@@ -8,6 +8,7 @@ import { origin, onShift, share } from '../world/space.js';
 import { bare, damp, pondsNear, water, edge } from '../world/height.js';
 import { Path } from '../game/path.js';
 import { Body, POSES } from './body.js';
+import { Regard } from './regard.js';
 import { dogCircles } from '../game/walker.js';
 
 const { clamp, lerp } = THREE.MathUtils, R = Math.random;
@@ -47,6 +48,14 @@ export class Dog {
     this.body.onPaw = (leg, speed) => this.paw(leg, speed);
     onShift((dx, dz) => { this.body.shift(dx, dz); this.goal.x += dx; this.goal.z += dz; this.old.x += dx; this.old.z += dz; if (this.was) { this.was.x += dx; this.was.z += dz; } });
     Dog.all.push(this);
+  }
+
+  /** Into whose eyes he looks from now on: { horse, person, other }, see Regard. */
+  knows(faces) { this.regard = new Regard(this, faces); return this.regard; }
+  /** He looks the horse, her or the other dog in the eye. */
+  meet(who) {
+    const s = this.stride, c = this.camera.position, o = Dog.all.find((d) => d !== this);
+    this.body.look = this.regard?.eyes(who, this.eyed) ?? (who === 'horse' ? this.eyed.set(s.place.x + Math.sin(s.yaw) * 1.1, s.place.y + 1.5, s.place.z + Math.cos(s.yaw) * 1.1) : who === 'person' || !o ? this.eyed.copy(c) : this.eyed.set(o.place.x + Math.sin(o.body.yaw) * 0.3 * o.reach, o.place.y + 0.8 * o.tall, o.place.z + Math.cos(o.body.yaw) * 0.3 * o.reach));
   }
 
   get here() { return this.called === 2; }
@@ -223,6 +232,7 @@ export class Dog {
     if (!this.called && !this.busy && s.speed > 0.9 && !['follow', 'scout', 'sniff'].includes(this.doing) && this.t > 0.8) this.begin('follow', 8);
     if (!this.called && !this.busy && away > 24 && this.doing !== 'follow' && this.doing !== 'scout') this.begin('follow', 7);
     this[this.doing](dt, away);
+    this.regard?.update(dt);
     this.posture(dt);
     this.steer(dt);
     // wind and heat
@@ -257,7 +267,6 @@ export class Dog {
     if ((this.called || this.shadows) && h?.on) { // heel: beside her, at her pace
       const sin = Math.sin(h.yaw), cos = Math.cos(h.yaw), out = this.lean * 0.8, x = h.place.x + cos * out + sin * 0.35, z = h.place.z - sin * out + cos * 0.35, p = this.place;
       this.goal.set(x, 0, z); this.body.wag = 0.8;
-      this.body.look = this.eyed.set(h.place.x, h.place.y + 1.3, h.place.z);
       if (h.speed < 0.3) { this.go(h.place.x, h.place.z, 3, 1.25); return; }
       const d = this.go(x, z, this.top, 0.2), along = (x - p.x) * sin + (z - p.z) * cos;
       this.course = Math.atan2(x - p.x + sin * h.speed * 0.6, z - p.z + cos * h.speed * 0.6);
@@ -270,7 +279,6 @@ export class Dog {
     const along = (x - p.x) * sin + (z - p.z) * cos, d = this.go(x, z, this.top, 0.5);
     if (s.speed > 0.4) { this.course = Math.atan2(x - p.x + sin * s.speed * 0.9, z - p.z + cos * s.speed * 0.9); this.wish = clamp(s.speed + (along - s.speed * lead) * 1.1 + (d > 5 ? (d - 5) * 0.5 : 0), 0, this.top); }
     else if (d < 0.9 || away < 2.6) this.wish = 0;
-    if (this.speed < 3 && Math.sin(t * 0.9) > 0.5) this.body.look = this.eyed.set(s.place.x + sin * 1.2, s.place.y + 1.6, s.place.z + cos * 1.2);
     this.body.wag = 0.55;
     if (s.speed < 0.4 && this.t > this.stays) this.t = this.long + 1;
   }
@@ -279,7 +287,7 @@ export class Dog {
     if (!this.part) {
       const far = 11 + s.speed * 2.2, x = s.place.x + Math.sin(s.yaw + this.side * 0.28) * far, z = s.place.z + Math.cos(s.yaw + this.side * 0.28) * far;
       this.goal.set(x, 0, z); this.go(x, z, Math.min(this.top, s.speed + 5)); if (away > far * 0.72 || this.t > 6) { this.part = 1; this.t = 0; this.long = 3.4; }
-    } else { this.face(s.place.x, s.place.z); this.body.look = this.eyed.set(s.place.x, s.place.y + 1.5, s.place.z); this.body.wag = 0.8; if (this.t > 0.7 && this.part === 1) { this.part = 2; if (R() < 0.6) this.bark(); } if (away < 4.5) this.t = 99; }
+    } else { this.face(s.place.x, s.place.z); this.meet('horse'); this.body.wag = 0.8; if (this.t > 0.7 && this.part === 1) { this.part = 2; if (R() < 0.6) this.bark(); } if (away < 4.5) this.t = 99; }
   }
 
   /** Something the two of them play together: see play.js. */
@@ -309,7 +317,7 @@ export class Dog {
   bow(dt, away) { // down in front, up behind: play with me
     const s = this.stride, b = this.body, x = s.place.x + Math.sin(s.yaw + this.side * 0.5) * 3.1, z = s.place.z + Math.cos(s.yaw + this.side * 0.5) * 3.1;
     if (!this.part) { this.goal.set(x, 0, z); if (this.go(x, z, 4.5, 0.5) < 0.6 || this.t > 5) { this.part = 1; this.t = 0; } return; }
-    this.face(s.place.x, s.place.z); b.look = this.eyed.set(s.place.x + Math.sin(s.yaw), s.place.y + 1.3, s.place.z + Math.cos(s.yaw)); b.wag = 1;
+    this.face(s.place.x, s.place.z); this.meet('horse'); b.wag = 1;
     const t = this.t; this.want = t > 0.5 && t < 2.5 || t > 3.3 && t < 4.8 ? 'bow' : 'stand';
     if ((this.part === 1 && t > 1.1) || (this.part === 2 && t > 1.75) || (this.part === 3 && t > 3.9)) { this.part++; this.bark(R() < 0.25 ? 'woo' : 'bark'); }
     if (t > 5) { this.begin('zoom', 5); }
@@ -319,13 +327,10 @@ export class Dog {
     if (!this.part) { this.part = 1; if (R() < 0.6) this.around(2.6, 5, 0.6); else this.goal.copy(this.place); }
     if (this.go(this.goal.x, this.goal.z, 1.6, 0.4) < 0.45 || this.t > 5) { this.face(s.place.x, s.place.z); if (Math.abs(this.turn) < 0.4 || this.part === 2) { this.part = 2; this.want = 'sit'; } }
     const T = this.next; T.tilt -= dt; if (T.tilt < 0) { T.tilt = 2 + R() * 3.5; b.tilt = b.tilt ? 0 : (R() < 0.5 ? 1 : -1) * 0.36; }
-    if (this.part === 2) { const at = Math.sin(this.t * 0.6) > -0.3 ? s.place : this.camera.position; b.look = this.eyed.set(at.x, at.y + (at === s.place ? 1.5 : 0), at.z); }
   }
   rest(dt) {
-    const c = this.camera.position;
     if (!this.part) { this.part = 1; this.around(2.8, 5.5, 0.8); }
     if (this.go(this.goal.x, this.goal.z, 1.3, 0.4) < 0.45 || this.t > 6) this.want = 'lie';
-    if (Math.sin(this.t * 0.45) > 0.35) this.body.look = this.eyed.set(c.x, c.y - 0.3, c.z);
   }
   shake(dt) {
     const b = this.body; if (!this.part && this.t > 0.15) { this.part = 1; this.say('flap'); this.sound.play('jingle', { at: this.place }); }
@@ -415,7 +420,7 @@ export class Dog {
     const b = this.body, c = this.camera.position, T = this.next, rubbed = this.touch > 0, spot = rubbed ? this.spot : null, down = b.pose === 'belly' || this.want === 'belly';
     this.goal.copy(this.place); this.quiet += dt;
     this.love = Math.max(0, this.love - dt * (rubbed ? 0 : 0.035));
-    if (!down) b.look = this.eyed.set(c.x, c.y - 0.2, c.z);
+    if (!down) this.meet('person');
     b.wag = rubbed ? 0.9 : 0.6;
     const t = this.t;
     b.bean = 0;

@@ -140,11 +140,11 @@ class Leg {
 
 export class Body {
   /** bones: his skeleton by name. ground(x, z): height in scene meters. size: how big he is shown; 1 is as modeled. */
-  constructor({ root: top, rig, bones, coat, index, collar, scale = 1, name }, ground, size = scale) {
+  constructor({ root: top, rig, bones, coat, index, collar, tongue, scale = 1, name }, ground, size = scale) {
     this.other = !!name && name !== 'cuervo'; // a build the numbers below were not tuned on: a little help, see bend and feel
     const root = rig ?? top;
     this.size = size; this.pace = Math.sqrt(size);
-    this.collar = collar; this.root = root; this.bones = bones; this.ground = size === 1 ? ground : (x, z) => ground(x * size, z * size) / size;
+    this.collar = collar; this.tongue = tongue; this.root = root; this.bones = bones; this.ground = size === 1 ? ground : (x, z) => ground(x * size, z * size) / size;
     root.rotation.order = 'YXZ';
     this.rest = {}; this.off = {}; this.q = {}; this.p = {}; this.up = {};
     root.updateMatrixWorld(true);
@@ -157,6 +157,8 @@ export class Body {
     this.place = V(); this.yaw = 0; this.speed = 0; this.spin = 0; this.velocity = V(); this.last = V();
     this.shove = V(); this.got = 1; // shove: which way and how fast something crowds him, m/s; got: how much of what he wanted his legs could give him
     this.legs = [[0, 1], [0, -1], [1, 1], [1, -1]].map(([k, s]) => new Leg(this, k, s));
+    this.tuck = 1; // lying, how far out his forepaws go: as far as leaves his elbows on the ground beside his chest, and not in it
+    if (this.other) { const l = this.legs[2], A = l.top.distanceTo(l.knee), B = l.knee.distanceTo(l.toe), r = 0.09 * this.k.h, high = Math.max(l.top.y - POSES.lie.drop * this.k.h - r, 0); this.tuck = clamp((l.top.z - l.toe.z - Math.sqrt(Math.max(A * A - high * high, 0)) + Math.sqrt(B * B - r * r)) / (POSES.lie.fore[1] * this.k.len), 0.3, 1); }
     this.phase = 0; this.order = [...ORDER.walk]; this.gait = 'stand'; this.going = false;
     this.bounce = { y: 0, v: 0, a: 0, w: 0 }; // his trunk on his legs: height and pitch, and how fast they change
     this.level = { y: 0, pitch: new Spring(), roll: new Spring(), h: new Spring() };
@@ -164,7 +166,7 @@ export class Body {
     this.side = 1; // the side he rolls to, or strikes with
     this.lean = new Spring(); this.arc = new Spring(); this.gather = 0;
     this.gaze = { yaw: new Spring(), pitch: new Spring(), tilt: new Spring(), neck: new Spring() };
-    this.look = null; this.heading = 0; this.across = 0; this.pivot = 0; this.stepping = 0; // look: a scene point; heading: how far off to the side he means to go
+    this.look = null; this.keen = 0; this.heading = 0; this.across = 0; this.pivot = 0; this.stepping = 0; // look: a scene point; heading: how far off to the side he means to go
     this.tilt = 0; this.nose = null; // nose: height above the ground he wants it at, or null
     this.dip = 0; this.wag = 0; this.wiggle = 0; this.excite = 0; this.breath = 0; this.mouth = new Spring(); this.gape = 0; this.pant = 0; this.shake = 0; this.kick = 0; this.box = 0; this.hop = 0; this.squint = 0; this.lick = 0; this.lap = 0; this.grip = 0; // grip: his teeth are shut on something
     this.puts = 0; this.loose = false; // loose: a Doll has him, and the ground is its business
@@ -268,6 +270,9 @@ export class Body {
   /** On his feet, so that they can take him somewhere. */
   get afoot() { const S = this.s; return AFOOT.has(this.pose) && S.drop.v < 0.06 * this.k.h && S.air.v < 0.05; }
 
+  /** Lying as he meant to: down, and his forepaws out in front of him. */
+  get laid() { return this.s.drop.v > 0.94 * POSES.lie.drop * this.k.h && this.legs.every((l) => l.down && !l.step && (!l.k || (this.home(l, a1), Math.hypot(a1.x - l.at.x, a1.z - l.at.z) < 0.05 * this.k.leg))); }
+
   /**
    * His legs carry him; nothing else does. speed, spin and shove are only what he would like. He gets there by pushing on
    * the paws that are down: none down, and he flies on as he was going; down, and he goes no farther than those legs reach until one of them is set forward.
@@ -306,7 +311,8 @@ export class Body {
     this.clock += dt; this.shove.divideScalar(this.pace);
     this.carry(dt, speed, spin); this.shove.set(0, 0, 0);
     const P = POSES[this.pose], S = this.s, K = this.k;
-    for (const k of Object.keys(STAND)) if (k !== 'time') { if (Array.isArray(P[k])) { S[k][0].to(P[k][0] * K.wide, dt, P.time * 0.5); S[k][1].to(P[k][1] * K.len, dt, P.time * 0.5); } else S[k].to(k === 'roll' || k === 'bend' ? P[k] * this.side : k === 'drop' ? P[k] * K.h : k === 'back' ? P[k] * K.len : P[k], dt, P.time); }
+    const early = this.pose === 'lie' && S.drop.v < 0.6 * P.drop * K.h && this.legs.some((l) => l.k && !l.free && (this.home(l, a1), Math.hypot(a1.x - l.at.x, a1.z - l.at.z) > 0.16 * K.leg)); // he sets his forepaws out before he lets himself down between them
+    for (const k of Object.keys(STAND)) if (k !== 'time') { if (Array.isArray(P[k])) { S[k][0].to(P[k][0] * K.wide, dt, P.time * 0.5); S[k][1].to(P[k][1] * K.len * (P === POSES.lie && k === 'fore' ? this.tuck : 1), dt, P.time * 0.5); } else S[k].to(k === 'roll' || k === 'bend' ? P[k] * this.side : k === 'drop' ? P[k] * K.h * (early ? 0.3 : 1) : k === 'back' ? P[k] * K.len : P[k], dt, P.time); }
     S.air.v = soft(Math.abs(S.roll.v), 0.12, 0.95); // his legs come off the ground as he goes over, and find it again as he comes back
     this.walk(dt);
     this.trunk(dt);
@@ -646,7 +652,7 @@ export class Body {
     let yaw = clamp(this.spin * 0.12 + this.heading * 0.7, -0.9, 0.9), pitch = 0.04 + 0.10 * soft(u, 2, 8);
     if (this.look && !belly) {
       const it = this.size === 1 ? this.look : OFFSET.copy(this.look).divideScalar(this.size);
-      const dx = it.x - this.place.x, dz = it.z - this.place.z, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), x = dx * cos - dz * sin, z = dx * sin + dz * cos - 0.3 * this.k.len;
+      const dx = it.x - this.place.x, dz = it.z - this.place.z, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), from = p.head.z ? p.head : (this._from ??= V()).set(0, 0, 0.3 * this.k.len), x = dx * cos - dz * sin - from.x, z = dx * sin + dz * cos - from.z; // from where his head is
       yaw = clamp(Math.atan2(x, z), -1.45, 1.45); pitch = clamp(-Math.atan2(it.y - this.place.y - (p.head.y || 0.78 * this.k.h), Math.hypot(x, z)), -0.75, 0.7);
     }
     const away = this.away.to(this.stretch, dt, 0.32), turnOff = Math.min(1, Math.abs(away)); yaw = lerp(yaw, away * 0.95, turnOff); pitch = lerp(pitch, -0.12, turnOff); // he draws his neck out long for the hand: his face goes the other way
@@ -654,9 +660,10 @@ export class Body {
     const gy = g.yaw.to(yaw, dt, quick), gp = g.pitch.to(pitch, dt, quick), tilt = g.tilt.to(this.tilt, dt, 0.28);
     if (this.nose !== null) this.dip = clamp(this.dip + clamp((this.noseAt.y - (this.place.y + this.nose / this.size)) * 5.5, -1.6, 2.6) * dt, 0, 2.1); else this.dip = Math.max(0, this.dip - dt * (0.4 + this.dip * 4));
     const dip = this.dip, down = Math.min(dip, 1.75), run = soft(u, 2.5, 8);
-    const nod = this.going ? Math.sin(4 * PI * this.phase + 0.6) * 0.03 * soft(u, 0.3, 1) * (1 - run) + this.gather * 0.05 : 0;
+    const keen = this.keen += ((this.look && !belly ? 1 : 0) - this.keen) * ease(dt, 6); // looking at somebody he carries his head, running for its own sake he reaches with it
+    const nod = this.going ? Math.sin(4 * PI * this.phase + 0.6) * 0.03 * soft(u, 0.3, 1) * (1 - run) + this.gather * 0.09 : 0;
     const proud = this.air2.to(this.proud, dt, 0.35); // chest out and head high (1), or head hung (-1)
-    e1.set(S.pitch.v * 0.35 + S.neck.v + 0.62 * run + down * 1.22 + nod + gp * 0.35 + this.bounce.a * 0.5 - proud * (proud > 0 ? 0.24 : 0.62) + this.jolt * 0.45, gy * 0.55, 0, 'YXZ'); q1.setFromEuler(e1); // the neck
+    e1.set(S.pitch.v * 0.35 + S.neck.v + lerp(0.38, 0.12, keen) * run + down * 1.22 + nod + gp * 0.35 + this.bounce.a * 0.5 - proud * (proud > 0 ? 0.24 : 0.62) + this.jolt * 0.45, gy * 0.55, 0, 'YXZ'); q1.setFromEuler(e1); // the neck
     e1.set(S.head.v + gp + this.level.pitch.v * 0.4 + dip * 0.62 + nod * 0.5 + proud * (proud > 0 ? 0.12 : -0.12) + this.jolt * 0.75, gy, tilt + Math.sin(this.clock * 2 * PI * 4.6 + 0.9) * this.shake * 0.62, 'YXZ'); q2.setFromEuler(e1); // the head
     const sky = this.air.to(this.sky, dt, 0.35); if (sky > 0.001) { q1.multiply(q3.setFromAxisAngle(X, -0.38 * sky)); q2.multiply(q3.setFromAxisAngle(X, -0.95 * sky + 0.06 * Math.sin(this.clock * 5) * sky)); } // chin to the sky
     if (belly) { q1.slerp(q3.copy(q.chest).multiply(this.b1 ??= Q().setFromEuler(new THREE.Euler(-0.30, 0.10, 0))), belly); q2.slerp(q3.copy(q.chest).multiply(this.b2 ??= Q().setFromEuler(new THREE.Euler(-0.42, 0.16, -0.10))), belly); }
@@ -713,9 +720,10 @@ export class Body {
     // mouth and tongue: small quick breaths when he pants
     const puff = Math.sin(this.breath * 2 * PI), open = this.mouth.to(this.grip ? 0.16 : clamp(Math.max(this.gape, this.pant * (0.62 + 0.10 * puff), this.lick * 0.35, this.lap * 0.3), 0, 1), dt, 0.07);
     set('jaw', open * 0.44, 0, 0);
-    const out = this.grip ? 0 : clamp(this.pant * 0.95 + this.lick, 0, 1), lolls = soft(open, 0.25, 0.7) * out, T = this.bones;
-    set('tongue1', -0.05 * open + lolls * 0.10, 0, 0); set('tongue2', lolls * 0.42 + H.tongue.v * lolls * 0.4 - this.lap * 0.5, 0.10 * lolls + H.tongz.v * lolls * 0.4, 0); set('tongue3', lolls * 0.85 + H.tongue.v * lolls * 0.7 - this.lap * 0.9, 0.14 * lolls + H.tongz.v * lolls * 0.6, 0);
-    const reach = 1 + lolls * 0.95 + this.lap * 0.6 * open; const t2 = this.off.tongue2, t3 = this.off.tongue3; T.tongue2.position.set(0, t2.y, t2.z * reach); T.tongue3.position.set(0, t3.y, t3.z * reach); T.tongue1.scale.set(1 + lolls * 0.35, 1, 1);
+    if (this.tongue) {
+      const k = open * 0.44, c = Math.cos(k), n = Math.sin(k), d = this.tongue.down.set(0, -1, 0).applyQuaternion(q2.copy(this.root.quaternion).multiply(q.head).invert()); d.set(d.x, d.y * c + d.z * n, d.z * c - d.y * n); // which way is down, for his jaw
+      this.tongue.update(dt, { open, out: this.grip ? 0 : clamp(this.pant * 0.95 + this.lick, 0, 1), lap: this.lap, lick: this.lick, down: d, nod: H.tongue.v, sway: H.tongz.v, puff });
+    }
 
     // eyes: they lead the head, and dart
     const E = this.eyes; E.t -= dt;

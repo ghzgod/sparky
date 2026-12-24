@@ -146,6 +146,11 @@ const play = new Play({ scene, ground, big: dog, small: boozy, horse: stride, cl
 play.drop(0, 9, 2, 8); // somewhere in the yard
 const down = new Down({ ground, boxes: barn.blockers, trees, dogs: pack.map((a) => a.dog), mass: [30, 30] }); // Boozy too is worked out at the size he was modeled
 brush.animals = beasts; brush.animal = sparky;
+{ // and whose eyes the dogs look into
+  const probe = new THREE.Vector3(), between = (eyes) => (out) => { out.set(0, 0, 0); for (const e of eyes) out.addScaledVector(probe.copy(e.at).applyMatrix4(e.bone.matrixWorld), 1 / eyes.length); return out; };
+  const [him, big, small] = beasts.map((b) => between(b.eyes)), person = (out) => out.copy(camera.position);
+  const a = dog.knows({ horse: him, person, other: small }), b = boozy.knows({ horse: him, person, other: big }); a.other = b; b.other = a;
+}
 const brushingHim = () => brush.held && brush.animal === sparky;
 const stickZone = (e) => walker.on && e.pointerType === 'touch' && e.clientX < innerWidth * 0.5 && e.clientY > innerHeight * 0.55; // that thumb walks
 brush.yields = stickZone;

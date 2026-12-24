@@ -51,7 +51,7 @@ export class Cuervo extends Dog {
     // he stands out from it and a little ahead of it, turned in toward it
     const side = this.flank, legX = elbow.x, legZ = elbow.z, out = 0.66, fore = 0.2;
     const x = legX + cos * side * out + sin * fore, z = legZ - sin * side * out + cos * fore, off = Math.hypot(x - p.x, z - p.z);
-    b.look = this.eyed.set(s.place.x + sin * 1.1, s.place.y + 1.45, s.place.z + cos * 1.1); // up at his face
+    this.meet('horse'); // up into his eyes
     if (this.part === 1) {
       this.goal.set(x, 0, z);
       if (off > 0.30 && this.t < 9) { this.go(x, z, 1.8, 0.1); return; }
@@ -184,7 +184,7 @@ export class Cuervo extends Dog {
   bow(dt, away) {
     const b = this.body;
     if (this.part && this.t > 4.8 && this.stride.speed < 0.5) { // nobody has taken him up on it: down he goes again, and says so
-      const s = this.stride; this.face(s.place.x, s.place.z); this.want = 'bow'; b.wag = 1; b.look = this.eyed.set(s.place.x, s.place.y + 1.3, s.place.z);
+      const s = this.stride; this.face(s.place.x, s.place.z); this.want = 'bow'; b.wag = 1; this.meet('horse');
       if (this.part < 9) { this.long = 9; if (this.plead()) { this.part = 9; this.long = this.t + 2; } } // it waits its turn to speak
       if (this.t > 8 || this.part === 9 && this.t > this.long - 0.2) this.begin('zoom', 5);
       return;
@@ -321,7 +321,7 @@ export class Cuervo extends Dog {
       const top = Math.max(3.4, s.speed + 1.2); this.go(s.place.x, s.place.z, top, 3.2); b.wag = 0.8;
       if (away < 4.5 || this.t > 45 || this.stuck > 3) { if (R() < 0.5) this.begin('rest', 20 + R() * 20); else { this.part = 4; this.t = 0; this.long = 5 + R() * 4; } }
     } else { // and there he stands, blowing
-      this.face(s.place.x, s.place.z); b.wag = 0.8; b.look = this.eyed.set(s.place.x, s.place.y + 1.5, s.place.z);
+      this.face(s.place.x, s.place.z); b.wag = 0.8; this.meet('horse');
       if (this.t > this.long || s.speed > 0.9) this.begin('follow', 8);
     }
     if (this.doing === 'chase') this.clearOut();

@@ -13,8 +13,8 @@ const soft = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 // name, his bones in it (the first carries the joint), the part it hangs from, group, share of his weight,
 // and how far the joint turns from standing, radians: [about his side axis, about up, about ahead]; ahead is for his left side
 const LEG = (s, k, x) => k ? [
-  [`upper${x}${s}`, [`humerus${s}`], 'chest', 'legs', 0.035, [[-1.0, 1.2], [-0.35, 0.35], [-0.35, 0.8]]],
-  [`lower${x}${s}`, [`radius${s}`], `upper${x}${s}`, 'legs', 0.022, [[-1.7, 0.45], [-0.2, 0.2], [-0.15, 0.15]]],
+  [`upper${x}${s}`, [`humerus${s}`], 'chest', 'legs', 0.035, [[-1.0, 1.2], [-0.25, 0.25], [-0.3, 0.45]]],
+  [`lower${x}${s}`, [`radius${s}`], `upper${x}${s}`, 'legs', 0.022, [[-1.7, 0.45], [-0.12, 0.12], [-0.1, 0.1]]],
   [`paw${x}${s}`, [`carpus${s}`, `toesF${s}`], `lower${x}${s}`, 'legs', 0.014, [[-0.25, 2.4], [-0.15, 0.15], [-0.2, 0.2]]],
 ] : [
   [`upper${x}${s}`, [`thigh${s}`], 'pelvis', 'legs', 0.055, [[-1.3, 1.0], [-0.4, 0.4], [-0.35, 1.3]]],
@@ -36,7 +36,7 @@ const FACE = /^(jaw|eye|lid|flew)/;
 const SPREAD = Array.from({ length: 40 }, (_, i) => { const y = 1 - (2 * i + 1) / 40, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [r * Math.cos(a), y, r * Math.sin(a)]; });
 const DRIFT = 0.008, QUIET = 0.5; // meters a part may wander, and for how many seconds, before he counts as still
 const PATIENCE = 6; // seconds without being asked anything after which a tremble is put to sleep whatever it does
-const SLACK = 0.25; // how far past its range a joint may give, radians
+const SLACK = 0.12; // how far past its range a joint may give, radians
 const SKIN = 0.004; // shapes rest this far off what they touch, meters
 const STOP = 2 * Math.PI * 4; // how stiffly a joint stops at the end of its range
 

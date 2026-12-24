@@ -87,7 +87,7 @@ export function makeEye(eyes, { iris: wide = 1, up: lift = 0.10, hue = [0.075, 0
 
 export function makeRest(kind) {
   const p = positionGeometry, S = (o) => new THREE.MeshStandardNodeMaterial(o);
-  if (kind === 'tongue') { const m = S({ roughness: 0.30, side: THREE.DoubleSide }); m.colorNode = mix(vec3(0.56, 0.155, 0.165), vec3(0.40, 0.09, 0.10), smoothstep(0.10, 0.02, uv().x.sub(0.25).abs())).mul(mx_noise_float(p.mul(1500)).mul(0.16).add(1)); return m; }
+  if (kind === 'tongue') { const m = S({ roughness: 0.30, side: THREE.DoubleSide }); m.colorNode = mix(vec3(0.56, 0.155, 0.165), vec3(0.40, 0.09, 0.10), smoothstep(0.10, 0.02, uv().x.sub(0.25).abs())).mul(mx_noise_float(vec2(uv().x.mul(46), uv().y.mul(90))).mul(0.10).add(1)); return m; }
   if (kind === 'mouth') { const m = S({ roughness: 0.42, side: THREE.DoubleSide }); m.colorNode = mix(vec3(0.016, 0.011, 0.010), vec3(0.27, 0.075, 0.075), smoothstep(0.16, 0.42, uv().y)).mul(smoothstep(1.02, 0.45, uv().y).mul(0.85).add(0.15)); return m; }
   return S({ color: 0xe4dac0, roughness: 0.32 }); // teeth
 }
