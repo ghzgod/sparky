@@ -365,7 +365,7 @@ export class Body {
         }
         if (!l.down) {
           const w = clamp((l.p - l.off) / (1 - l.off), 0, 1);
-          this.swing(l, w, (1 - l.off) * T, D * T / 2, clamp(0.045 + u * 0.018, 0.05, 0.14) * leg);
+          this.swing(l, w, (1 - l.off) * T, D * T / 2, clamp(0.045 + u * 0.018, 0.05, l.k ? 0.078 : 0.14) * leg);
           if (w >= 1) this.land(l);
         }
       } else if (l.step) {
@@ -522,7 +522,7 @@ export class Body {
     } else top = p[upper].copy(off[upper]).applyQuaternion(base).add(p.pelvis);
     if (l.k) {
       // fold at the wrist while the paw is in the air; a little past straight while it bears
-      const back = clamp((top.z - toe.z) / (0.3 * this.k.leg), -0.3, 1), fold = l.curl * lerp(0.75, 1.35, run) + S.elbow.v * 0 - (l.down ? 0.10 * soft(back, -0.3, 0.6) : 0);
+      const back = clamp((top.z - toe.z) / (0.3 * this.k.leg), -0.3, 1), fold = l.curl * lerp(0.75, 2.2, run) + S.elbow.v * 0 - (l.down ? 0.10 * soft(back, -0.3, 0.6) : 0);
       this.wrist = fold;
       const cannon = a3.copy(off[toes]).applyQuaternion(q2.setFromAxisAngle(X, fold)).add(off[foot]); // elbow to toes, the forearm unturned
       this.two(l, base, top, toe, off[lower], cannon, l.splayed ?? 0, q[upper], q[lower]);
