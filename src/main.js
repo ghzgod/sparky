@@ -100,7 +100,7 @@ for (const m of [horse.meshes.coatHairs, ...horse.fur, pup.meshes.hairs, ...pup.
 let walker = null, mommy = null; // made further down, once the dogs are; and she comes when the game is going
 const stride = new Stride(horse, gaits, ground), sound = new Sound(), dust = new Dust(scene);
 /** What he keeps his body out of: the trunks, and her when she is on foot. While she brushes him it is she who makes room, so he can swing his rump round. */
-const path = new Path(barn.blockers, { blockers: (x, z, r, out) => { trees.blockers(x, z, r, out); if (walker?.on && !brushingHim()) out.push({ x: walker.place.x, z: walker.place.z, r: 0.25 }); mommy?.block(out); return out; } });
+const path = new Path(barn.blockers, { blockers: (x, z, r, out) => { trees.blockers(x, z, r, out); if (walker?.on && !brushingHim()) out.push({ x: walker.place.x, z: walker.place.z, r: 0.25 }); mommy?.block(out); mommy?.faced(out); return out; } });
 path.crash = barn.fence.arm(dust, sound);
 stride.put(START.x, START.z, 0);
 stride.solid = () => { if (opening.go) path.keep(stride); };
@@ -313,10 +313,10 @@ function mind(dt) { // standing while she watches: he helps himself to grass, or
     idle.t += dt;
     const x = stride.place.x, z = stride.place.z, sin = Math.sin(stride.yaw), cos = Math.cos(stride.yaw);
     if (idle.t > idle.next && !idle.until) {
-      const pool = water(x + origin.x + sin * 0.9, z + origin.z + cos * 0.9) > 0.05 && water(x + origin.x + sin * 0.6, z + origin.z + cos * 0.6) < 0.4 ? pondsNear(x + origin.x, z + origin.z, 60)[0] : null, dirt = bare(x + origin.x, z + origin.z) > 0.3;
+      const pool = water(x + origin.x + sin * 0.9, z + origin.z + cos * 0.9) > 0.05 && water(x + origin.x + sin * 0.6, z + origin.z + cos * 0.6) < 0.4 ? pondsNear(x + origin.x, z + origin.z, 60)[0] : null, dirt = bare(x + origin.x, z + origin.z) > 0.3, low = path.overlow(stride); // low: his head is over a barrel or a trough, and stays up
       idle.pool = pool; idle.until = idle.t + (pool ? 12 : 22) + Math.random() * 9;
-      if (pool) habits.set('drink'); else if (!dirt) habits.set('graze'); else idle.until = idle.t + 5;
-      if (dirt && !pool) stride.graze = 0.35;
+      if (low) { idle.pool = null; idle.until = idle.t + 5; } else if (pool) habits.set('drink'); else if (!dirt) habits.set('graze'); else idle.until = idle.t + 5;
+      if (dirt && !pool && !low) stride.graze = 0.35;
     }
     if (idle.until) {
       if (idle.pool) habits.sup(dt, idle.pool.y, wetAt); else if (habits.act === 'graze') habits.browse(dt);

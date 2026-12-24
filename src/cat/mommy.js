@@ -61,6 +61,8 @@ export class Mommy {
 
   /** Her round parts for hands and feet: none when nobody can get to her. */
   circles() { const c = this.circles_; if (!this.reachable) { c.length = 0; return c; } return dogCircles(this, c); }
+  /** Up on something no higher than his face: he may bring his nose to her, never into her. */
+  faced(trunks) { if (this.placed && !this.cat.aloft && this.up > 0.5 && this.up < 1.6) trunks.push({ x: this.place.x, z: this.place.z, r: 0.14 }); }
   /** For the horse's path: room he leaves her while she is down. */
   block(trunks) {
     if (!this.underfoot) return;

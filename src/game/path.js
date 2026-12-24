@@ -2,7 +2,10 @@
 import { origin } from '../world/space.js';
 
 const NONE = [], CHEST = 0.55; // CHEST: how far it is ahead of his middle
-const NOSE = 1.25, REAR = 0.95, BODY = 0.33; // his length ahead of and behind his middle, and half his width
+// him from above, measured on him as he stands: his trunk is as wide as BODY either side of a line from REAR behind his middle to BREAST ahead of it, his neck and head as HEAD out to NOSE
+const NOSE = 1.27, REAR = 0.55, BREAST = 0.53, THROAT = 0.8, BODY = 0.32, HEAD = 0.2;
+const TRUNK = [-REAR, -0.19, 0.17, BREAST], NECK = [THROAT, 1.03, NOSE];
+const CHIN = 1.1; // he carries his head higher than this: what is lower passes under it, and stops him at his breast
 const HALF = 0.42; // half his width and a little air
 /** Meters he needs to stop from speed v, with some to spare (his hooves only brake while they bear), and the speed that can be stopped in d. */
 const halt = (v) => 0.45 * v + (v * v) / (1.8 + 0.145 * v);
@@ -13,6 +16,7 @@ export class Path {
   /** half: half the animal's width and a little air. */
   constructor(boxes, trees, half = HALF) {
     this.boxes = boxes; this.trees = trees; this.half = half; this.trunks = []; this.close = [];
+    this.side = 0; // which way he is going round something
     this.bold = this.over = false; this.crash = null; this.point = { x: 0, z: 0 }; // ridden, he goes where he is put, and rails can break
   }
 
@@ -22,7 +26,8 @@ export class Path {
     this.close.length = 0;
     if (Math.hypot(x + origin.x, z + origin.z) < long + 150) for (const b of this.boxes) {
       const bx = b.x - origin.x, bz = b.z - origin.z;
-      if (Math.abs(bx - x) < long + b.hx + 3 && Math.abs(bz - z) < long + b.hz + 3) this.close.push({ x: bx, z: bz, hx: b.hx, hz: b.hz, rail: b.rail, box: b });
+      if (b.round) { if (Math.hypot(bx - x, bz - z) < r + b.round + 2) this.trunks.push({ x: bx, z: bz, r: b.round, bark: b.round, tall: b.tall }); continue; } // a barrel is round, whichever side he comes from
+      if (Math.abs(bx - x) < long + b.hx + 3 && Math.abs(bz - z) < long + b.hz + 3) this.close.push({ x: bx, z: bz, hx: b.hx, hz: b.hz, rail: b.rail, tall: b.tall, box: b });
     }
   }
 
@@ -57,6 +62,43 @@ export class Path {
     return Math.max(0, best);
   }
 
+  /** Does it pass under his neck as he carries his head now? */
+  under(o, stride) { return o.tall < CHIN && !((stride.bow?.a ?? 0) > 0.2); }
+
+  /** Is there something low under his head, where the ground should be? */
+  overlow(stride) {
+    const sx = Math.sin(stride.yaw), sz = Math.cos(stride.yaw), { x, z } = stride.place; this.around(x, z, 3);
+    for (const a of [0.9, 1.2, 1.5]) {
+      const px = x + sx * a, pz = z + sz * a;
+      if (this.trunks.some((t) => Math.hypot(t.x - px, t.z - pz) < t.r + HEAD) || this.close.some((b) => Math.hypot(Math.max(0, Math.abs(px - b.x) - b.hx), Math.max(0, Math.abs(pz - b.z) - b.hz)) < HEAD)) return true;
+    }
+    return false;
+  }
+
+  /** Meters he can go straight on before some part of him, as he is, touches something as it is. What he only brushes along does not count. */
+  room(stride, far, trunksToo = true) {
+    const sx = Math.sin(stride.yaw), sz = Math.cos(stride.yaw), { x, z } = stride.place;
+    let gone = 0;
+    for (let i = 0; i < 24 && gone < far; i++) {
+      let gap = far;
+      const near_ = (dx, dz, r) => { const d = Math.hypot(dx, dz); if (dx * sx + dz * sz < -0.2 * d || d < 1e-4) gap = Math.min(gap, d - r); }; // dx, dz: from it to him
+      const parts = (list, r, neck) => {
+        for (const a of list) {
+          const px = x + sx * (a + gone), pz = z + sz * (a + gone);
+          if (trunksToo) for (const t of this.trunks) if (!neck || !this.under(t, stride)) near_(px - t.x, pz - t.z, r + t.r);
+          for (const b of this.close) {
+            if (b.rail && (this.reckless || b.rail.down) || neck && this.under(b, stride)) continue;
+            near_(px - Math.max(b.x - b.hx, Math.min(b.x + b.hx, px)), pz - Math.max(b.z - b.hz, Math.min(b.z + b.hz, pz)), r);
+          }
+        }
+      };
+      parts(TRUNK, BODY, false); parts(NECK, HEAD, true);
+      if (gap < 0.01) break;
+      gone += gap;
+    }
+    return Math.min(gone, far);
+  }
+
   /**
    * What stands in the way is solid. His whole length, nose to rump, is kept out of trunks, brush, walls and rails: where he would touch,
    * he is turned and moved aside as a body of his length would be, with his hooves left where they stand. Returns how hard he is stopped, 0..1.
@@ -77,11 +119,13 @@ export class Path {
         stop = Math.max(stop, -(nx * sx + nz * sz) * (stride.way ?? 1));
       };
       for (const t of this.trunks) {
-        const a = Math.max(-REAR, Math.min(NOSE, (t.x - p.x) * sx + (t.z - p.z) * sz));
-        meet(t.x, t.z, a, t.r + (a > 0.8 ? 0.2 : BODY));
+        const a = (t.x - p.x) * sx + (t.z - p.z) * sz;
+        meet(t.x, t.z, Math.max(-REAR, Math.min(BREAST, a)), t.r + BODY);
+        if (!this.under(t, stride)) meet(t.x, t.z, Math.max(THROAT, Math.min(NOSE, a)), t.r + HEAD);
       }
-      for (const b of this.close) for (let i = 0; i <= 6; i++) {
-        const a = -REAR + (NOSE + REAR) * i / 6, x = p.x + sx * a, z = p.z + sz * a, r = a > 0.8 ? 0.2 : BODY;
+      for (const b of this.close) for (let i = 0; i < 7; i++) {
+        const neck = i > 3; if (neck && !b.rail && this.under(b, stride)) break;
+        const a = neck ? NECK[i - 4] : TRUNK[i], x = p.x + sx * a, z = p.z + sz * a, r = neck ? HEAD : BODY;
         const cx = Math.max(b.x - b.hx, Math.min(b.x + b.hx, x)), cz = Math.max(b.z - b.hz, Math.min(b.z + b.hz, z));
         if (b.rail && (b.rail.down || Math.hypot(x - cx, z - cz) < r && this.meetRail(b, stride, a, cx, cz))) continue;
         meet(cx, cz, a, r);
@@ -172,12 +216,20 @@ export class Path {
     if (!speed || course === null || (!this.trunks.length && !this.close.length)) { this.reckless = false; return [speed, course]; }
     // of the headings near the one asked for, the first that is open
     const open = (h, d, trunks) => Math.max(0, this.clear(x, z, h, d + CHEST, trunks) - CHEST); // from his middle, so a thin rail cannot slip in behind his chest as he turns
-    const need = Math.min(far, 1.6 + stride.speed * 0.9);
-    let pick = course, room = open(course, far);
-    for (let i = 1; i <= 7 && room < need; i++) for (const side of near(course - stride.yaw) >= 0 ? [1, -1] : [-1, 1]) {
+    const need = Math.min(far, 1.6 + stride.speed * 0.9), mine = this.bold && stride.speed < 2.5; // ridden at a walk he goes just where he is put
+    let pick = course, room = mine ? need : open(course, far);
+    for (let i = 1; i <= 7 && room < need; i++) for (const side of (this.side || near(course - stride.yaw)) >= 0 ? [1, -1] : [-1, 1]) {
       const h = course + side * i * 0.17, r = open(h, far);
       if (r > room + 0.4) { room = r; pick = h; }
       if (room >= need) break;
+    }
+    this.side = pick === course ? 0 : Math.sign(near(pick - course)); // having begun to go round it one way, he keeps to that way
+    if (this.bold) { // ridden, he goes right up to things: only what he would really touch slows him
+      const ahead = this.room(stride, far), wall = this.close.length ? this.room(stride, long, false) : long;
+      let most = ahead >= far - 0.05 ? speed : Math.sqrt(2 * 2.6 * ahead);
+      if (wall < long - 0.05) most = Math.min(most, safe(wall));
+      this.reckless = false;
+      return [Math.min(speed, ahead > 0.04 ? Math.max(most, 0.6) : 0), pick]; // the last of it at a slow walk
     }
     // never faster than he can stop in the room straight ahead of him; a trunk he can also step round
     const ahead = open(stride.yaw, far) - 0.75, wall = this.close.length ? open(stride.yaw, long, NONE) - 0.75 : long;

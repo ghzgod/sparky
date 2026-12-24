@@ -553,7 +553,7 @@ function yard(wood, iron, straw, water, blockers, quality, fences, rails) {
   const surface = ring(0.52, -0.03), mid = water.vert(V(tx, 0.52, tz), V(0, 1, 0), 0.5, 0.5, [1, 1, 1], [0, 0, 0, 0], 1);
   const ws = surface.map((p) => water.vert(p, V(0, 1, 0), p.x, p.z, [1, 1, 1], [0, 0, 0, 0], 1));
   for (let k = 1; k < ws.length; k++) water.i.push(mid, ws[k], ws[k - 1]);
-  blockers.push({ x: tx, z: tz, hx: 0.6, hz: 1.2 });
+  blockers.push({ x: tx, z: tz, hx: 0.57, hz: 0.86, tall: 0.65 }, { x: tx, z: tz, hx: 0.40, hz: 1.17, tall: 0.65 }); // its corners are round
 
   // stacked bales by the front corner
   const fz = quality === 'low' ? 40 : 110;
@@ -562,23 +562,23 @@ function yard(wood, iron, straw, water, blockers, quality, fences, rails) {
     bale(straw, -9.8 + k * 1.03 + row * 0.5 + rnd(-0.04, 0.04), row * 0.37, 0.25 + d * 0.52 - row * 0.02, rnd(-0.07, 0.07), fz);
   }
   bale(straw, -7.8, 0, 1.55, 1.25, fz);
-  blockers.push({ x: -8.75, z: 0.55, hx: 1.6, hz: 0.65 }, { x: -7.8, z: 1.55, hx: 0.38, hz: 0.55 });
+  blockers.push({ x: -8.75, z: 0.55, hx: 1.6, hz: 0.65 }, { x: -7.8, z: 1.55, hx: 0.38, hz: 0.55, tall: 0.4 });
 
   // hitching rail
   const hx = 8.1;
   for (const z of [2.2, 4.4, 6.6]) fences.post(wood, hx, z, 1.12, 0.11);
   tube(wood, line(V(hx, 1.09, 1.9), V(hx, 1.11, 6.9), 8, 0.012), 0.075, 9, { rough: 0.2, cap: true, tint: [1, 0.9, 0.78] });
-  blockers.push({ x: hx, z: 4.4, hx: 0.15, hz: 2.55 });
+  blockers.push({ x: hx, z: 4.4, hx: 0.09, hz: 2.53 });
   for (const z of [3.1, 3.3]) tube(straw, Array.from({ length: 24 }, (_, k) => V(hx + Math.cos(k / 23 * 7) * 0.092, 1.1 + Math.sin(k / 23 * 7) * 0.092, z + k * 0.004)), 0.01, 4, { tint: [0.95, 0.68, 0.38], vScale: 3 });
   tube(straw, line(V(hx - 0.085, 1.06, 3.2), V(hx - 0.13, 0.45, 3.26), 6, 0.015), 0.01, 4, { tint: [0.95, 0.68, 0.38], vScale: 3 });
   bucket(iron, hx - 0.45, 0, 7.0, [0.7, 0.74, 0.78]);
-  blockers.push({ x: hx - 0.45, z: 7.0, hx: 0.18, hz: 0.18 });
+  blockers.push({ x: hx - 0.45, z: 7.0, hx: 0.17, hz: 0.17, round: 0.17, tall: 0.35 });
   // a barrel by the right front corner
   const barrel = (x, z) => {
     tube(wood, [0, 0.12, 0.45, 0.78, 0.9].map((h) => V(x, h, z)), (t) => 0.27 + Math.sin(t * Math.PI) * 0.06, 18, { tint: [0.95, 0.72, 0.5] });
     tube(wood, [V(x, 0.86, z), V(x, 0.87, z)], 0.27, 18, { cap: true, tint: [0.8, 0.62, 0.45] });
     for (const [h, r] of [[0.09, 0.29], [0.28, 0.322], [0.63, 0.322], [0.82, 0.29]]) tube(iron, [V(x, h - 0.025, z), V(x, h + 0.025, z)], r, 18, { tint: [0.4, 0.3, 0.24] });
-    blockers.push({ x, z, hx: 0.34, hz: 0.34 });
+    blockers.push({ x, z, hx: 0.33, hz: 0.33, round: 0.33, tall: 0.88 });
   };
   barrel(7.45, 0.55);
 }
