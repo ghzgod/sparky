@@ -30,7 +30,7 @@ const pose = (o) => ({ ...POSES.stand, ...o });
 const STAND = pose({ fore: [-0.035, 0], hind: [-0.045, 0.01], neck: -0.04, head: 0.02, time: 0.35 });
 export const CAT_POSES = {
   stand: STAND,
-  sit: pose({ drop: 0.150, back: -0.105, pitch: -0.66, flex: 0.20, squat: 1, splay: 0.34, neck: 0.22, head: 0.08, fore: [-0.075, -0.085], hind: [0.012, 0.150], rear: 1, time: 0.6 }),
+  sit: pose({ drop: 0.152, back: -0.098, pitch: -0.75, flex: 0.30, squat: 1, splay: 0.34, neck: 0.22, head: 0.08, fore: [-0.075, -0.142], hind: [0.012, 0.150], rear: 1, time: 0.6 }),
   loaf: pose({ drop: 0.245, back: -0.01, flex: 0.09, squat: 1, splay: 0.0, neck: -0.02, head: 0.04, fore: [-0.050, -0.02], hind: [-0.02, 0.14], front: 1, rear: 1, time: 0.8 }),
   lie: pose({ drop: 0.245, back: -0.01, flex: 0.05, squat: 1, splay: 0.0, neck: -0.06, head: 0.02, fore: [-0.030, 0.17], hind: [-0.02, 0.14], front: 1, rear: 1, time: 0.8 }),
   drape: pose({ drop: 0.245, back: -0.01, flex: 0.04, squat: 1, splay: 0.0, neck: -0.20, head: 0.10, fore: [-0.030, 0.17], hind: [-0.02, 0.14], front: 1, rear: 1, time: 0.9 }),
@@ -104,7 +104,7 @@ class CatTail extends Tail {
         P.copy(from).addScaledVector(d, long[i]);
         if (cat.tailIs === 'wrap') { // round her, not through her
           const sin = Math.sin(cat.yaw), cos = Math.cos(cat.yaw), dx = P.x - root.position.x, dz = P.z - root.position.z, ax = dx * cos - dz * sin, az = dx * sin + dz * cos;
-          if (az > -0.40 && az < 0.16) { const out = (0.215 - ax * cat.tailSide) * soft(az, -0.40, -0.28) * Math.min(1, h * 30); if (out > 0) { P.x += cos * out * cat.tailSide; P.z -= sin * out * cat.tailSide; d.copy(P).sub(from).normalize(); P.copy(from).addScaledVector(d, long[i]); } }
+          if (az > -0.45 && az < 0.21) { const out = (0.215 - ax * cat.tailSide) * soft(az, -0.45, -0.33) * Math.min(1, h * 30); if (out > 0) { P.x += cos * out * cat.tailSide; P.z -= sin * out * cat.tailSide; d.copy(P).sub(from).normalize(); P.copy(from).addScaledVector(d, long[i]); } }
         }
         const J = cat.jump; // dropping off a ledge, it slides off the top after her and never back under it
         if (J?.down && cat.jumping) {
@@ -241,7 +241,13 @@ export class CatBody extends Body {
     this.acting(real); this.dtNow = real;
     // on her side her head lies on in line with her; on her back she looks up at whoever it is
     const on = this.pose === 'side';
-    this.b1.slerp(q1.setFromEuler(e1.set(on ? 0.05 : -0.30, on ? 0 : 0.10, 0)), ease(real, 3)); this.b2.slerp(q1.setFromEuler(e1.set(on ? 0.10 : -0.42, on ? 0 : 0.16, on ? 0 : -0.10)), ease(real, 3));
+    let ny = 0, np = 0; // lying on her side she still turns her head to see
+    if (on && this.look && this.shutting < 0.8) {
+      const d = a1.copy(this.look).sub(this.headAt).applyQuaternion(q1.copy(this.root.quaternion).multiply(this.q.chest).invert());
+      if (d.z > -0.2 * d.length()) { ny = clamp(Math.atan2(d.x, Math.max(d.z, 0.05)), -0.75, 0.75); np = clamp(-Math.atan2(d.y, Math.hypot(d.x, d.z)), -0.45, 0.45); } // what is behind her she lets be
+    }
+    if (on) { this.b1.slerp(q1.setFromEuler(e1.set(0.05 + np * 0.45, ny * 0.45, 0, 'YXZ')), ease(real, 5)); this.b2.slerp(q1.setFromEuler(e1.set(0.10 + np * 0.9, ny * 0.95, 0, 'YXZ')), ease(real, 5)); e1.order = 'XYZ'; }
+    else { this.b1.slerp(q1.setFromEuler(e1.set(-0.30, 0.10, 0)), ease(real, 3)); this.b2.slerp(q1.setFromEuler(e1.set(-0.42, 0.16, -0.10)), ease(real, 3)); }
     const F = this.folds, P = this.jump ? 'stand' : this.pose, settled = this.s.drop.v > 0.12 * this.k.h ? 1 : 0;
     F.loaf += ((P === 'loaf' ? settled : 0) - F.loaf) * ease(real, 3.2); F.lie += ((P === 'lie' || P === 'drape' ? settled : 0) - F.lie) * ease(real, 3.2); F.hang += ((P === 'drape' ? settled : 0) - F.hang) * ease(real, 1.8);
     this.tail && (this.tailIs = this.wantTail(speed));
@@ -687,6 +693,39 @@ export class CatBody extends Body {
     l.down = false; l.at.set(l.to.x - sin * 0.22 * k, l.to.y + 0.10 * k, l.to.z - cos * 0.22 * k); l.air = 0.5 * k; this.holding = true;
   }
 
+  /**
+   * Lying on her side: all four legs go the way her belly faces, the two of a pair side by side, bent at rest. Each then
+   * sinks about her hip or shoulder by its own weight until it lies on something: the lower one on the ground, the upper
+   * one on the lower. On her back they fall open as anyone's do.
+   */
+  hangs(l, base, dt, k) {
+    const roll = this.s.roll.v, on = 1 - soft(Math.abs(roll), 1.75, 2.3);
+    if (this.pose === 'belly' || on < 0.99) return super.hangs(l, base, dt, k);
+    const { q, p, off } = this, [blade, upper, lower, foot, toes] = l.names, top = l.s * roll > 0, S = SIDE[l.k ? 'fore' : 'hind'][top ? 0 : 1], parts = [upper, lower, foot, toes];
+    const ahead = a4.set(0, 0, 1).applyQuaternion(base), sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), breath = Math.sin(this.clock * 1.1 + l.k * 2 + l.s) * 0.012;
+    if (l.k) { q[blade].slerp(base, k); p[blade].copy(off[blade]).applyQuaternion(base).add(p.chest); p[upper].copy(off[upper]).applyQuaternion(q[blade]).add(p[blade]); }
+    const lie = (l._lie ??= [Q(), Q(), Q(), Q()]), was = (l._was ??= [Q(), Q(), Q(), Q()]);
+    parts.forEach((n, i) => {
+      a1.set(S[i][0] * l.s, S[i][1], S[i][2] + breath).normalize(); a2.copy(i < 3 ? off[l.names[i + 2]] : TOE).normalize();
+      lie[i].copy(base).multiply(q1.setFromUnitVectors(a2, a1)); was[i].copy(q[n]);
+    });
+    /** Turns the leg by f toward her other side; says how far its lowest part is from what it lies on. */
+    const over = (f) => {
+      q2.setFromAxisAngle(ahead, -l.s * f);
+      parts.forEach((n, i) => { q3.copy(q2).multiply(lie[i]); q[n].copy(was[i]); q[n].slerp(q3, k); });
+      p[lower].copy(off[lower]).applyQuaternion(q[upper]).add(p[upper]); p[foot].copy(off[foot]).applyQuaternion(q[lower]).add(p[lower]); p[toes].copy(off[toes]).applyQuaternion(q[foot]).add(p[foot]);
+      const tip = a5.set(0, -0.012, 0.045).applyQuaternion(q[toes]).add(p[toes]); let gap = 9;
+      for (let i = 0; i < 4; i++) { const at = i < 3 ? p[l.names[i + 2]] : tip; gap = Math.min(gap, at.y + this.place.y - this.ground(this.place.x + sin * at.z + cos * at.x, this.place.z + cos * at.z - sin * at.x) - THICK[l.k][i] - (top ? ATOP[i] : 0)); }
+      return gap;
+    };
+    // the upper leg comes down as it turns, the lower one goes up: the turn at which it just lies there
+    let lo = -0.35, hi = 0.75;
+    for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2; if ((over(m) > 0) === top) lo = m; else hi = m; }
+    l.over += ((lo + hi) / 2 - l.over) * (dt ? ease(dt, 14) : 1);
+    over(l.over);
+    const T = p[toes]; l.at.set(this.place.x + T.x * cos + T.z * sin, this.place.y + T.y - l.toe.y, this.place.z - T.x * sin + T.z * cos); // where the paw is now, for when she gets up
+  }
+
   /** Legs folded under her, or hung over a side: turned from the standing shape toward the folded one, joint by joint. */
   tuckLeg(l) {
     const F = this.folds, lf = clamp(F.loaf, 0, 1), li = clamp(F.lie, 0, 1), hang = l.k && l.s === this.side ? clamp(F.hang, 0, 1) : 0, sum = Math.min(1, lf + li);
@@ -773,6 +812,13 @@ function turnTo(q, goal, w) {
   const k = Math.sin(half * w) / sin;
   return q.premultiply(d.set(d.x * k, d.y * k, d.z * k, Math.cos(half * w)));
 }
+/** On her side, bone by bone: [out from her, up her back, ahead], for the upper leg and the one she lies on. */
+const SIDE = {
+  fore: [[[-0.10, -0.70, -0.55], [-0.30, -0.55, 0.75], [-0.30, -0.85, 0.20], [-0.2, -0.8, 0.45]], [[0, -0.75, -0.45], [0, -0.35, 1], [0, -0.60, 0.80], [0, -0.5, 0.85]]],
+  hind: [[[-0.10, -0.75, 0.62], [-0.20, -0.78, -0.55], [-0.20, -0.80, 0.45], [-0.1, -0.5, 0.85]], [[0, -0.80, 0.42], [0, -0.82, -0.52], [0, -0.85, 0.42], [0, -0.5, 0.85]]],
+};
+/** How much higher the upper leg lies, on the lower one: elbow or knee, wrist or hock, paw, toes. */
+const ATOP = [0.030, 0.030, 0.024, 0.018];
 /** How far above the surface a hind and a fore leg's elbow or knee, wrist or hock, and paw have to stay. */
 const THICK = [[0.040, 0.034, 0.020, 0.008], [0.042, 0.036, 0.020, 0.008]];
 /** A foreleg let hang over a side: out past the edge, and straight down under its own weight. */

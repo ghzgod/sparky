@@ -31,6 +31,7 @@ export class Mommy {
     this.place = cat.place; this.sizes = ROUND; this.path = new Path(NONE, trees, 0.12);
     this.placed = false; this.vetted = 0; this.doing = 'rest'; this.t = 0; this.long = 60; this.job = null; this.kind = 'high'; this.spot = null; this.last = []; this.speed = 0; this.far = Infinity; this.name = 'mommy';
     this.touch = 0; this.love = 0; this.rubbing = 0; this.part = 'back'; this.hand = new THREE.Vector3(); this.eyed = new THREE.Vector3(); this.watch = null;
+    this.faces = null; this.stare = { t: 0, on: 0, behind: 0, bored: {}, calm: 0 }; this.turnTo = null;
     this.next = { pose: 20, act: 6, meow: 30, legs: 40, tussle: 45, polite: 30 }; this.unseen = 0; this.circles_ = []; this.trunk = [{ x: 0, z: 0, r: 0.15 }, { x: 0, z: 0, r: 0.15 }]; this.was = { x: 0, z: 0 };
     this.log = null; // a test may give a list: what she does is noted in it
     cat.onLand = () => this.sound.dogStep?.(this.far, 0, 1.2, this.place);
@@ -131,7 +132,7 @@ export class Mommy {
     const steps = this.P.route(this.here(), goal);
     if (!steps) return false;
     this.job = { steps, i: 0, then, goal, pace, t: 0, best: 1e9, stall: 0, leapt: false, tries: 0, wait: 0, fx: 0, fz: 0, off: 0 };
-    this.doing = 'go'; this.cat.doing = null; this.cat.look = null; this.watch = null; this.t = 0;
+    this.doing = 'go'; this.cat.doing = null; this.cat.look = null; this.watch = null; this.turnTo = null; this.t = 0;
     return true;
   }
   /** Head for a scene place. Returns how far it is; what she asks of her legs goes in this.wish, [speed, spin]. */
@@ -233,9 +234,13 @@ export class Mommy {
     this.pinch(p);
     // turn the way she means to lie, then let herself down
     // (on something narrow that is always lengthwise: across it her paws would be out over the air)
-    const yaw = narrow(p) ? along(p, s?.yaw ?? cat.yaw) : s?.yaw;
-    if (yaw !== undefined && !cat.busy && (narrow(p) || !this.turned && this.t < 5)) { const off = near(yaw - cat.yaw); if (Math.abs(off) > (narrow(p) ? 0.15 : 0.25)) { W[1] = clamp(off * 4, -2.5, 2.5); return; } }
+    const yaw = narrow(p) ? along(p, this.turnTo ?? s?.yaw ?? cat.yaw) : s?.yaw;
+    if (this.turnTo === null && yaw !== undefined && !cat.busy && (narrow(p) || !this.turned && this.t < 5)) { const off = near(yaw - cat.yaw); if (Math.abs(off) > (narrow(p) ? 0.15 : 0.25)) { W[1] = clamp(off * 4, -2.5, 2.5); return; } }
     this.turned = true;
+    if (this.turnTo !== null) { // about, to see
+      const off = near(this.turnTo - cat.yaw); if (Math.abs(off) > 0.15 && !cat.doing) { W[1] = Math.sign(off) * Math.min(2.2, Math.abs(off) * 4 + 0.3); return; }
+      this.turnTo = null; if (s) this.spot = { ...s, yaw: cat.yaw };
+    }
     const low = !p && inBarn(this.wx, this.wz), kind = s?.kind;
     if (kind === 'rim') { // head down over the water
       if (this.t < this.long - 2) { const wz = s.z < 4.2 ? s.z + 0.25 : s.z - 0.25; cat.look = this.eyed.set(s.x - origin.x, s.y - 0.12, wz - origin.z); cat.nose = -0.04; cat.lap = Math.max(0, Math.sin(this.t * 2 * PI * 3.2)); if ((T.act -= dt) < 0) { T.act = 0.6; this.sound.play('lap', { at: this.place, level: 0.35, rate: 1.3 }); } }
@@ -246,20 +251,51 @@ export class Mommy {
       cat.set(one(choices), R() < 0.5 ? 1 : -1); this.settledIn = true;
     } else if ((T.act -= dt) < 0 && !cat.busy && this.settledIn) {
       T.act = from(7, 22);
-      const r = R(), dozes = this.t > 25 && ['loaf', 'lie', 'side'].includes(cat.pose);
+      const r = R(), dozes = this.t > 25 && this.stare.calm > 15 && ['loaf', 'lie', 'side'].includes(cat.pose);
       if (r < 0.12 && !narrow(p)) cat.act('wash', from(6, 11));
       else if (r < 0.18 && !narrow(p)) cat.act('flank', from(4, 7));
-      else if (r < 0.38 && dozes) { cat.act('sleep', from(15, 45)); this.watch = null; T.act = from(40, 70); }
+      else if (r < 0.38 && dozes) { cat.act('sleep', from(15, 45)); T.act = from(40, 70); }
       else if (r < 0.50) cat.act('blink');
-      else if (r < 0.60) cat.act('ear', from(0.8, 1.8), this.someone(v));
-      else { this.watch = one(['horse', 'cuervo', 'boozy', 'person', null]); if (r > 0.95) cat.set(narrow(p) ? 'loaf' : 'sit'); }
+      else if (r < 0.60) cat.act('ear', from(0.8, 1.8), this.someone(v, this.watch ?? 'horse'));
+      else if (r > 0.92) cat.set(narrow(p) ? 'loaf' : 'sit');
     }
     if (kind !== 'rim') { cat.nose = null; cat.lap = 0; }
-    if (this.watch && !cat.doing && kind !== 'rim') { const at = this.someone(this.eyed, this.watch); cat.look = at && at.distanceTo(this.place) < 25 ? at : null; }
+    if (kind !== 'rim') this.heed(dt);
     if (this.t > this.long && !cat.jump) this.choose();
+  }
+  /**
+   * From where she lies she keeps an eye on all of them: whoever moves, whoever is near, one at a time, and follows that
+   * one with her head, down over the edge if they are below. When all there is to see is behind her she gets up and turns round.
+   */
+  heed(dt) {
+    const cat = this.cat, S = this.stare, asleep = cat.doing?.name === 'sleep', busy = cat.doing && cat.doing.name !== 'look';
+    S.t -= dt; S.on += dt;
+    if (S.t < 0) {
+      S.t = 0.35; let got = null, best = 0.12, most = 0;
+      for (const who of ['horse', 'cuervo', 'boozy', 'person']) {
+        const at = this.someone(v, who); if (!at) continue;
+        const far = at.distanceTo(this.place), speed = who === 'horse' ? this.stride.speed : who === 'person' ? (this.walker.on ? 0.8 : 0) : this[who]?.speed ?? 0, stirs = Math.min(1, speed / 1.5); if (far > 40) continue;
+        const a = Math.abs(near(Math.atan2(at.x - this.place.x, at.z - this.place.z) - cat.yaw)), close = 1 / (1 + (far / 7) ** 2);
+        const bored = S.bored[who] = clamp((S.bored[who] ?? 0) + (who === this.watch ? 0.35 / (stirs > 0.2 ? 30 : 9) : -0.35 / 12), 0, 1);
+        const pull = (who === 'person' && !this.walker.on ? 0.55 : 1) * close * (0.6 + stirs) * (a < 1.7 ? 1 : 0.4) * (1 - 0.75 * bored) * (who === this.watch ? 1.35 : 1);
+        most = Math.max(most, close * stirs); if (pull > best) { best = pull; got = who; }
+      }
+      S.calm = most > 0.25 ? 0 : S.calm + 0.35;
+      if (got !== this.watch && (S.on > 1.4 || !got || !this.watch)) { this.watch = got; S.on = 0; }
+    }
+    if (asleep && S.calm === 0 && cat.doing.t > 3) cat.doing.t = Math.max(cat.doing.t, cat.doing.long); // someone comes by: her eyes open
+    const at = !busy && this.watch ? this.someone(this.eyed, this.watch) : null; cat.look = at;
+    if (!at) { S.behind = 0; return; }
+    const off = near(Math.atan2(at.x - this.place.x, at.z - this.place.z) - cat.yaw), p = this.perch;
+    S.behind = Math.abs(off) > 1.75 && !cat.busy && this.settledIn ? S.behind + dt : 0;
+    if (S.behind > 3.5 && this.spot && this.t < this.long - 6) { // she lies lengthwise on a narrow thing: there it has to be half a turn
+      const yaw = narrow(p) ? along(p, cat.yaw + PI) : cat.yaw + off;
+      S.behind = -6; this.turnTo = near(yaw); this.next.pose = from(1.2, 2.5);
+    }
   }
   /** Where the one she watches has their head. */
   someone(out, who = 'horse') {
+    if (this.faces?.[who]) return this.faces[who](out);
     const w = this.walker;
     if (who === 'person' && w.on) return out.set(w.place.x, w.place.y + 1.5, w.place.z);
     const d = who === 'cuervo' ? this.cuervo : who === 'boozy' ? this.boozy : null;
@@ -346,7 +382,7 @@ export class Mommy {
   rub(h) {
     const { x, y, z } = h.rest, cat = this.cat;
     if (h.point) this.hand.copy(h.point); else this.hand.copy(this.place).setY(cat.top + 0.3);
-    this.part = z > 0.17 && y > 0.45 ? 'head' : y < 0.27 ? 'belly' : z < -0.2 ? 'rump' : Math.abs(x) > 0.1 ? 'flank' : 'back';
+    this.part = z > 0.22 && y > 0.45 ? 'head' : y < 0.27 ? 'belly' : z < -0.25 ? 'rump' : Math.abs(x) > 0.1 ? 'flank' : 'back';
     this.touch = 0.5; this.love = Math.min(1, this.love + clamp(h.speed, 0.05, 1) * 0.012 + 0.002);
     this.sound.rub(clamp(h.speed / 0.8, 0.15, 1));
     if (this.doing !== 'loved') {

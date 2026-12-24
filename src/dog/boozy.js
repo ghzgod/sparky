@@ -13,7 +13,7 @@ const ease = (dt, rate) => 1 - Math.exp(-dt * rate);
 
 /** A long soft coat: short on his face and the fronts of his legs, none on his nose and soles. */
 const FLUFF = {
-  make: SHORT.make,
+  make: (maps, how) => SHORT.make(maps, { sheen: 0.10, ...how }),
   length(p, r, at) {
     const short = SHORT.length(p, r, at), h = at.bones.head;
     if (p.y > h.y + 0.055 && Math.abs(p.x) > 0.045) return 0.015 * (0.5 + 0.9 * r); // velvet and wisps on his ears

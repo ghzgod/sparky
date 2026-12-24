@@ -48,9 +48,9 @@ export function makeCoat(maps, { shell = 0, shells = 1, long = 0.0052, tint = ow
 }
 
 /** Single short hairs, each the color of the skin it grows from. size: how big the animal is shown, so they are dropped at the right distance. */
-export function makeHairs(maps, { tint = own, size = 1 } = {}) {
+export function makeHairs(maps, { tint = own, size = 1, sheen = 0 } = {}) {
   const m = new StrandMaterial(0.16, 0.12, 0.16), corner = attribute('_corner', 'vec2'), info = attribute('_coat', 'vec2'), t = corner.x, r = info.y, aux = texture(maps.aux, uv());
-  m.side = THREE.DoubleSide;
+  m.side = THREE.DoubleSide; m.sheen = sheen;
   m.normalNode = normalize(varying(modelNormalMatrixView(normalLocal)).add(positionViewDirection.mul(0.4)));
   m.positionNode = Fn(() => {
     const away = eyeAt().sub(positionLocal).length().mul(size), len = info.x.mul(smoothstep(3.4, 1.9, away)), half = pixelAt(positionLocal).mul(0.40).max(0.00013).mul(smoothstep(3.4, 2.6, away));

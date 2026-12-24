@@ -29,7 +29,7 @@ import { Brush, eyesOf, partOf } from './game/brush.js';
 import { Hand } from './game/hand.js';
 import { Skin } from './horse/skin.js';
 import { loadCuervo, loadPet } from './dog/load.js';
-import { CAT_COAT, whiskers } from './cat/look.js';
+import { CAT_COAT, CAT_HAIR, whiskers } from './cat/look.js';
 import { Mommy } from './cat/mommy.js';
 import { makePerches } from './world/perches.js';
 import { Cuervo } from './dog/cuervo.js';
@@ -156,8 +156,9 @@ dog.beast = sparky.skin; // what he lays his paw on
 
 // ------------------------------------------------------------------ Mommy, the barn cat: no button, she is just about the place
 /** Fetched once the game is going, so the start is no slower; her shaders are made before she is in the scene, so nothing stutters. */
+let seen = null; // whose eyes there are to look into
 async function comeMommy() {
-  const pet = await loadPet('mommy', { ...DOG, hairs: DOG.hairs * 0.5, scale: 0.55, coat: CAT_COAT });
+  const pet = await loadPet('mommy', { ...DOG, hairs: DOG.hairs * 0.5, scale: 0.55, coat: CAT_COAT, hair: CAT_HAIR });
   for (const m of [whiskers(pet), pet.meshes.hairs, ...pet.fur]) m.layers.set(UNSEEN);
   const off = tier === 'low' ? null : new THREE.RenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType }), was = renderer.getRenderTarget(); // as the lens draws the scene
   if (off) renderer.setRenderTarget(off);
@@ -174,6 +175,7 @@ async function comeMommy() {
   }
   beasts.push({ skin: new Skin(pet.coat, pet.index), dog: her, pup: pet, eyes: eyesOf(pet.coat.skeleton, pet.eyes.map((e) => ['head', e.c, 0.014 * pet.scale])), circles: () => her.circles(), speed: () => her.speed, place: () => her.place,
     open: () => her.reachable && her.speed < 0.5 && (walker.on ? walker.gap(her.circles()) < 2.2 : stride.speed < 0.3 && camera.position.distanceTo(her.place) < 6.5) });
+  her.faces = seen;
   her.fuzz = pet.meshes.hairs.geometry.instanceCount;
   mommy = her;
 }
@@ -194,6 +196,7 @@ brush.animals = beasts; brush.animal = sparky;
 { // and whose eyes the dogs look into
   const probe = new THREE.Vector3(), between = (eyes) => (out) => { out.set(0, 0, 0); for (const e of eyes) out.addScaledVector(probe.copy(e.at).applyMatrix4(e.bone.matrixWorld), 1 / eyes.length); return out; };
   const [him, big, small] = beasts.map((b) => between(b.eyes)), person = (out) => out.copy(camera.position);
+  seen = { horse: him, person, cuervo: big, boozy: small };
   const a = dog.knows({ horse: him, person, other: small }), b = boozy.knows({ horse: him, person, other: big }); a.other = b; b.other = a;
 }
 const brushingHim = () => brush.held && brush.animal === sparky;

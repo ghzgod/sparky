@@ -29,6 +29,7 @@ class StrandLightingModel extends THREE.PhongLightingModel {
     const own = dot(diffuseColor.rgb, bright);
     soft.assign(mix(soft, diffuseColor.rgb.mul(dot(soft, bright)).div(max(own, 0.02)), this.pale ? 0.8 : smoothstep(0.22, 0.55, own).mul(0.75))); // so are white socks, a white chest, a blaze
     soft.mulAssign(warmShade(diffuseColor.rgb, this.shade).mul(coatUniforms.fill));
+    if (this.sheen) soft.assign(mix(soft, vec3(dot(soft, bright)), inky(own)));
     if (this.sheen) { // black hair is still shiny: in the shade it is seen by the sky it mirrors, not by its color
       const { irradiance, ambientOcclusion, reflectedLight } = builder.context, facing = clamp(dot(normalView, positionViewDirection), 0, 1), along = dot(normalize(tangentView), positionViewDirection);
       reflectedLight.indirectSpecular.addAssign(mix(irradiance, vec3(1.06, 1.0, 0.92).mul(dot(irradiance, bright)), 0.85).mul(ambientOcclusion).mul(float(1).sub(along.mul(along)).mul(hairGloss.mul(1.6)).mul(pow(float(1).sub(facing), 3).mul(2).add(1)).mul(this.sheen / Math.PI)));
@@ -42,6 +43,8 @@ class StrandLightingModel extends THREE.PhongLightingModel {
     const w = float(this.wrap);
     const diff = clamp(nl.add(w).div(w.add(1)), 0, 1);
     const velvet = clamp(dot(hairComb, L.sub(V)).mul(0.05).add(1), 0.92, 1.08); // nap turned to the light is paler, turned to the eye darker
+    const bright = vec3(0.2126, 0.7152, 0.0722);
+    if (this.sheen) lightColor = mix(lightColor, vec3(dot(lightColor, bright)), inky(dot(diffuseColor.rgb, bright)));
     reflectedLight.directDiffuse.addAssign(diff.mul(diff).mul(velvet).mul(lightColor).mul(diffuseColor.rgb).mul(1 / Math.PI));
 
     const H = normalize(L.add(V));
@@ -67,6 +70,9 @@ const warmShade = (c, k) => {
   const peak = max(max(c.r, c.g), max(c.b, 0.02));
   return pow(c.div(peak), vec3(k)).mul(vec3(1.13, 1.0, 0.80));
 };
+
+/** A black coat stays black in the evening sun: an eye takes the gold of the light off it, where a picture would show brown. How far, by how dark the hair is. */
+const inky = (lum) => smoothstep(0.050, 0.016, lum).mul(0.85);
 
 class StrandMaterial extends THREE.MeshLambertNodeMaterial {
   constructor(wrap, through, shade) {

@@ -681,7 +681,7 @@ export class Body {
     if (this.look && !belly) {
       const it = this.size === 1 ? this.look : OFFSET.copy(this.look).divideScalar(this.size);
       const dx = it.x - this.place.x, dz = it.z - this.place.z, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), from = p.head.z ? p.head : (this._from ??= V()).set(0, 0, 0.3 * this.k.len), x = dx * cos - dz * sin - from.x, z = dx * sin + dz * cos - from.z; // from where his head is
-      yaw = clamp(Math.atan2(x, z), -1.45, 1.45); pitch = clamp(-Math.atan2(it.y - this.place.y - (p.head.y || 0.78 * this.k.h), Math.hypot(x, z)), -0.75, 0.7);
+      yaw = clamp(Math.atan2(x, z), -1.45, 1.45); pitch = clamp(-Math.atan2(it.y - this.place.y - (p.head.y || 0.78 * this.k.h), Math.hypot(x, z)), -0.75, this.limber ? 1.1 : 0.7);
     }
     const away = this.away.to(this.stretch, dt, 0.32), turnOff = Math.min(1, Math.abs(away)); yaw = lerp(yaw, away * 0.95, turnOff); pitch = lerp(pitch, -0.12, turnOff); // he draws his neck out long for the hand: his face goes the other way
     const quick = this.shake > 0.05 ? 0.1 : 0.26;

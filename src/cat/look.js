@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, atan, cameraViewMatrix, clamp, dot, float, mix, mx_noise_float, normalView, normalize, positionGeometry, positionLocal, positionViewDirection, pow, select, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { StrandMaterial, coatUniforms, facing, hairGloss, hairShift, hairThin, pixelAt } from '../horse/materials.js';
-import { COAT } from '../dog/load.js';
+import { COAT, SHORT } from '../dog/load.js';
 
 /** How wide her pupils stand: a slit in the sun, a fat almond in the dark of the barn. */
 export const pupil = uniform(0.10);
@@ -23,7 +23,8 @@ function makeEye(eyes) {
   m.emissiveNode = coatUniforms.sky.mul(under.mul(0.6).add(0.4)).mul(fres.mul(smoothstep(0, 0.45, up)).mul(0.05).add(spot.mul(0.11)));
   return m;
 }
-export const CAT_COAT = { ...COAT, eye: makeEye };
+export const CAT_COAT = { ...COAT, skin: (maps, o) => COAT.skin(maps, { sheen: 0.06, tip: [0.49, 0.505], ...o }), eye: makeEye };
+export const CAT_HAIR = { ...SHORT, make: (maps, how) => SHORT.make(maps, { sheen: 0.06, ...how }) };
 
 /** Long white whiskers in rows out of her pads, and a few over each eye. They ride on her head. */
 export function whiskers(pet) {
@@ -35,7 +36,7 @@ export function whiskers(pet) {
   let n = 7; const R = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
   for (const [i, s] of [[0, 1], [1, -1]]) {
     for (let row = 0; row < 4; row++) for (let k = 0; k < (row === 0 || row === 3 ? 3 : 4); k++) {
-      const at = skin(s * (0.030 + 0.0065 * k), 0.561 - 0.0075 * row, 0.436 - 0.006 * k);
+      const at = skin(s * (0.030 + 0.0065 * k), 0.561 - 0.0075 * row, 0.486 - 0.006 * k);
       list.push({ at, way: new THREE.Vector3(s * 0.9, 0.26 - 0.19 * row + 0.1 * (R() - 0.5), 0.22 - 0.20 * k), long: 0.085 + 0.018 * k + 0.02 * R(), drop: 0.16 + 0.12 * R() });
     }
     const [x, y, z] = eyes[i].c;
