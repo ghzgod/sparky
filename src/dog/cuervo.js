@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { Dog } from './dog.js';
+import { PRIVATE } from './nature.js';
 import { share, origin } from '../world/space.js';
 import { pondsNear, water } from '../world/height.js';
 
@@ -25,9 +26,9 @@ export class Cuervo extends Dog {
     this.herd = world.herd ?? null; this.trees = world.trees; this.cattle = world.cattle ?? null; this.wildHerd = null; this.asked = false;
     this.clock = 0; this.gap = 0; this.lull = 0; this.chain = 0; this.spoke = -99; // voices: none before `gap`, few before `lull`
     this.ran = 0; this.fast = 0; this.hot = 0; this.sunned = 0; this.look1 = 0; this.keen = false;
-    this.itch = 0; this.sneezing = -1; this.sniffed = false; this.breathed = 4;
+    this.itch = 0; this.sneezing = -1; this.breathed = 4;
     this.slept = 0; this.snored = 0; this.petted = false; this.asking = false; this.parted = -99;
-    this.armed = true; this.greet = true; this.rest3 = 0; // the band must go off before it can tempt him again; and 3 minutes between chases
+    this.armed = true; this.unmet = true; this.rest3 = 0; // the band must go off before it can tempt him again; and 3 minutes between chases
     this.chaser = { place: this.place, speed: 0 };
     this.gaze = 0; this.prey = null; this.hitX = 0; this.hitZ = 0; this.solids = []; this.used = 0;
   }
@@ -172,15 +173,9 @@ export class Cuervo extends Dog {
     if (doing !== 'chase') { this.prey = null; if (this.herd?.chaser === this.chaser) this.herd.chaser = null; if (this.wildHerd) { this.herd = this.wildHerd; this.wildHerd = null; } }
     if ((was === 'zoom' || was === 'game' || was === 'bow') && R() < 0.3) this.itch = 4; // boxers sneeze when they play
     if (doing === 'watch') this.keen = R() < 0.75;
-    this.sniffed = false;
   }
 
   // ---------------------------------------------------------------- his ways with what any dog does
-  sniff(dt) {
-    super.sniff(dt);
-    if (!(this.pause > 0)) this.sniffed = false;
-    else if (!this.sniffed && !this.voice) { this.sniffed = true; if (R() < 0.6) { this.say('huff', { level: 0.8 }); this.next.sniff = 0.8 + R(); } }
-  }
   bow(dt, away) {
     const b = this.body;
     if (this.part && this.t > 4.8 && this.stride.speed < 0.5) { // nobody has taken him up on it: down he goes again, and says so
@@ -212,7 +207,7 @@ export class Cuervo extends Dog {
     }
     return false;
   }
-  give(boss, herding) { if (this.doing !== 'chase') super.give(boss, herding); } // nobody herds him off a chase
+  give(boss, herding) { if (this.doing !== 'chase' && this.doing !== 'squat' && this.doing !== 'mark') super.give(boss, herding); } // nobody herds him off a chase
   choose() {
     const p = this.place;
     if (this.puff > 0.6 && this.stride.speed < 0.5 && this.doing !== 'drink' && this.doing !== 'rest') { // hot: water, or shade
@@ -276,14 +271,14 @@ export class Cuervo extends Dog {
     if (this.doing !== 'chase' && this.join()) return;
     if (!this.herd?.placed || this.doing === 'chase') return;
     const gap = this.wildGap(this.place.x, this.place.z);
-    if (gap > 75) this.armed = this.greet = true;
+    if (gap > 75) this.armed = this.unmet = true;
     if (gap > 60) return;
     if (this.armed && gap <= 55) { // the one throw of the dice for this visit
       this.armed = false;
       const p = this.place, home = Math.hypot(p.x + origin.x, p.z + origin.z) < 22; // not from the barn or its yard, through shut doors
-      if (!home && !this.called && this.puff < 0.35 && this.rest3 <= 0 && this.body.pose !== 'belly' && R() < 1 / 3) { this.breakAway(); return; }
+      if (!home && !this.called && !PRIVATE.has(this.doing) && this.puff < 0.35 && this.rest3 <= 0 && this.body.pose !== 'belly' && R() < 1 / 3) { this.breakAway(); return; }
     }
-    if (this.greet && !this.slept && this.say('woof')) { this.greet = false; this.gaze = this.clock + 1.2; this.eyed.set(this.prey.x, this.prey.y + 1.2, this.prey.z); } // once, as soon as his mouth is free
+    if (this.unmet && !this.slept && this.say('woof')) { this.unmet = false; this.gaze = this.clock + 1.2; this.eyed.set(this.prey.x, this.prey.y + 1.2, this.prey.z); } // once, as soon as his mouth is free
   }
   /** Somebody is after the cattle: more often than not he goes too, barking. True if he is off. */
   join() {

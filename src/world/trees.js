@@ -6,6 +6,7 @@ import { onShift, origin } from './space.js';
 import { grow, SPECIES } from './tree-grow.js';
 import { bake, makeFar, makeNear } from './tree-look.js';
 
+const ray = new THREE.Ray(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3();
 const CELL = 10, SIDE = 12, TILE = CELL * SIDE, PER = SIDE * SIDE, FIELDS = 6; // a tree is: world x, y, world z, individual, turn, size
 const LEVELS = {
   low: { near: 26, mid: 85, far: 450, thin: 0.45, photo: 128, nearMax: 28, midMax: 160 },
@@ -282,12 +283,27 @@ export class Trees {
         const dx = d[o] - wx, dz = d[o + 2] - wz, reach = r + trunk;
         if (dx * dx + dz * dz > reach * reach) continue;
         const hit = (this.hits[n] ??= { x: 0, z: 0, r: 0 });
-        hit.x = d[o] - origin.x; hit.z = d[o + 2] - origin.z; hit.r = trunk;
+        hit.x = d[o] - origin.x; hit.z = d[o + 2] - origin.z; hit.r = trunk; hit.bark = Math.min(trunk, 1.3 * this.variants[d[o + 3]].spec.trunk * d[o + 5]); // bark: the wood itself, for a nose (a bush has only its outside)
+        if (this.variants[d[o + 3]].spec.trunk < 0.2) hit.bark = trunk;
+        hit.v = d[o + 3]; hit.turn = d[o + 4]; hit.size = d[o + 5];
         out[n++] = hit;
       }
     }
     out.length = n;
     return out;
+  }
+
+  /** How far from its middle the wood of a trunk lies toward (ux, uz), `up` meters off its foot, met along a line from outside; 0 if not met. hit: one of blockers()'s. */
+  bark(hit, ux, uz, up) {
+    const g = this.variants[hit.v].geometry, P = g.attributes.position, I = g.index.array, c = Math.cos(hit.turn), s = Math.sin(hit.turn), y = up / hit.size;
+    ray.direction.set(s * uz - c * ux, 0, -s * ux - c * uz); ray.origin.set(0, y, 0).addScaledVector(ray.direction, -3); // in the tree's own frame
+    let least = 3;
+    for (let i = 0; i < I.length; i += 3) {
+      const i0 = I[i], i1 = I[i + 1], i2 = I[i + 2], y0 = P.getY(i0), y1 = P.getY(i1), y2 = P.getY(i2);
+      if (y0 < y && y1 < y && y2 < y || y0 > y && y1 > y && y2 > y) continue;
+      if (ray.intersectTriangle(A.fromBufferAttribute(P, i0), B.fromBufferAttribute(P, i1), C.fromBufferAttribute(P, i2), false, D)) least = Math.min(least, D.distanceTo(ray.origin));
+    }
+    return (3 - least) * hit.size;
   }
 
   /** How much of the ground around a scene point lies in the shade of crowns, 0 to 1. `sun` points at the sun. */

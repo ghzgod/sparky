@@ -34,6 +34,8 @@ import { Mommy } from './cat/mommy.js';
 import { makePerches } from './world/perches.js';
 import { Cuervo } from './dog/cuervo.js';
 import { Play } from './dog/play.js';
+import { Nature } from './dog/nature.js';
+import { Leavings } from './world/leavings.js';
 import { Down } from './physics/down.js';
 import { Boozy, loadBoozy } from './dog/boozy.js';
 import { Walker, dogCircles } from './game/walker.js';
@@ -177,6 +179,16 @@ async function comeMommy() {
 }
 const play = new Play({ scene, ground, big: dog, small: boozy, horse: stride, clear: (x, z) => { path.around(x, z, 3); return path.open(x, z, 0.5) && path.clear(x, z, 0, 0.8) > 0.7 && path.clear(x, z, Math.PI, 0.8) > 0.7; } });
 play.drop(0, 9, 2, 8); // somewhere in the yard
+// noses and bellies: what the dogs do with them, and what is left on the ground
+const leavings = new Leavings({ scene, ground, press: (...a) => grass.press(...a) });
+const nature = new Nature({ dogs: [dog, boozy], stride, her: walker, habits, leavings, trees, posts: () => barn.fence.posts, ground });
+nature.cat = () => mommy?.place; // nobody lifts a leg beside her
+nature.meddled = () => will.on && !['graze', 'rest', 'drink'].includes(will.doing) || brushingHim();
+const dock = horse.face.dock[0].bone, dockAt = new THREE.Vector3();
+habits.onDrop = () => { // out from under the root of his tail
+  dockAt.setFromMatrixPosition(dock.matrixWorld); dockAt.y -= 0.17; dockAt.x -= Math.sin(stride.yaw) * 0.04; dockAt.z -= Math.cos(stride.yaw) * 0.04;
+  leavings.ball(dockAt, stride.velocity.x - Math.sin(stride.yaw) * 0.25, stride.velocity.z - Math.cos(stride.yaw) * 0.25);
+};
 const down = new Down({ ground, boxes: barn.blockers, trees, dogs: pack.map((a) => a.dog), mass: [30, 30] }); // Boozy too is worked out at the size he was modeled
 brush.animals = beasts; brush.animal = sparky;
 { // and whose eyes the dogs look into
@@ -295,6 +307,7 @@ function toBarn() {
 const idle = { t: 0, next: 7, until: 0, look: 0, lookFor: 0 };
 function mind(dt) { // standing while she watches: he helps himself to grass, or to the water in front of him
   if (will.on || brushingHim()) return;
+  if (habits.nuzzle && stride.speed < 0.2) { Object.assign(idle, { t: 0, next: 7, until: 0, lookFor: 0 }); return; } // a dog's nose has his attention
   if (stride.speed > 0.2 && !habits.stepping || reins() || stride.leap.on) { Object.assign(idle, { t: 0, next: 7, until: 0 }); stride.graze = 0; habits.set('none'); habits.wet = false; if (idle.lookFor <= 0) stride.glance = 0; }
   else {
     idle.t += dt;
@@ -682,7 +695,9 @@ function step(dt) {
   stride.update(dt, speed, course);
   barn.fence.update(dt, stride);
   play.update(dt);
+  nature.update(dt);
   for (const a of pack) a.dog.update(dt);
+  leavings.update(dt);
   down.update(dt);
   mommy?.update(dt);
   for (const a of pack) { a.pup.sway?.update(dt, a.dog.place, a.dog.body.yaw, a.pup.scale, horse.sim.wind); }
@@ -778,7 +793,7 @@ function resize() {
   return fresh;
 }
 
-window.sparky = { get mommy() { return mommy; }, play, down, birds, THREE, renderer, scene, camera, horse, stride, walker, pack, beasts, stance, setView, barn, sky, eye, input, opening, step, frame, origin, trees, grass, path, sound, pools, herd, cattle, habits, will, brush, groom, dog, hand, whistle, lesson, get quiet() { return quiet; }, set quiet(v) { quiet = v; }, get ratio() { return ratio; }, tier, gpu, go, draw, traced, quick, get post() { return post; }, setPost: (p) => { post = p; }, frames: 0 };
+window.sparky = { nature, leavings, get mommy() { return mommy; }, play, down, birds, THREE, renderer, scene, camera, horse, stride, walker, pack, beasts, stance, setView, barn, sky, eye, input, opening, step, frame, origin, trees, grass, path, sound, pools, herd, cattle, habits, will, brush, groom, dog, hand, whistle, lesson, get quiet() { return quiet; }, set quiet(v) { quiet = v; }, get ratio() { return ratio; }, tier, gpu, go, draw, traced, quick, get post() { return post; }, setPost: (p) => { post = p; }, frames: 0 };
 const still = ask.has('still');
 let last = performance.now(), shown = 0, due = 0;
 // one full round behind the loading page, so nothing is built while she watches

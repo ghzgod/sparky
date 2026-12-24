@@ -38,7 +38,7 @@ const ORDER = { walk: [0, 0.5, 0.22, 0.72], trot: [0, 0.5, 0.5, 0], canter: [0, 
 const table = (rows, u) => { let i = 1; while (i < rows.length - 1 && u > rows[i][0]) i++; const a = rows[i - 1], b = rows[i], k = clamp((u - a[0]) / (b[0] - a[0]), 0, 1); return a.map((v, c) => lerp(v, b[c], k)); };
 
 /** How he holds himself. drop, back: how far his middle sinks and moves; pitch: nose down; flex: back arched; squat: hocks on the ground; front, rear: how much of his weight lies on his ribs and on his rump; fore, hind: where the paws go, [out, ahead]. */
-const STAND = { drop: 0, back: 0, pitch: 0, roll: 0, flex: 0, bend: 0, squat: 0, splay: 0, elbow: 0, neck: 0, head: 0, fore: [0, 0], hind: [0, 0], air: 0, front: 0, rear: 0, time: 0.32 };
+const STAND = { drop: 0, back: 0, pitch: 0, roll: 0, flex: 0, bend: 0, squat: 0, splay: 0, elbow: 0, neck: 0, head: 0, fore: [0, 0], hind: [0, 0], air: 0, front: 0, rear: 0, shift: 0, time: 0.32 }; // shift: his middle moved over to one side
 const pose = (o) => ({ ...STAND, ...o });
 export const POSES = {
   stand: STAND,
@@ -49,12 +49,17 @@ export const POSES = {
   paw: pose({ drop: 0.012, back: -0.075, pitch: -0.26, flex: 0.04, neck: 0.05, hind: [0.012, 0.03], time: 0.2 }),
   tug: pose({ drop: 0.055, back: -0.055, pitch: 0.10, neck: -0.05, fore: [0.022, 0.075], hind: [0.030, 0.045], time: 0.3 }), // braced: his weight behind his forefeet
   drink: pose({ drop: 0.03, back: -0.02, pitch: 0.10, fore: [0.02, 0.05], time: 0.45 }),
+  hike: pose({ drop: 0.006, back: 0.01, roll: 0.13, shift: -0.034, bend: 0.04, neck: -0.04, time: 0.3 }), // on three legs, leaning away from the lifted one; see hikeSide
+  squat: pose({ drop: 0.075, back: -0.055, pitch: -0.24, flex: 0.38, squat: 0.25, splay: -0.20, neck: 0.05, head: 0.10, fore: [0.004, -0.045], hind: [0.038, 0.11], time: 0.55 }), // haunches low over his hocks, back arched, hind paws forward and apart
+  snuffle: pose({ drop: 0.058, back: -0.01, pitch: 0.25, neck: -0.30, head: -0.05, fore: [0.016, 0.004], time: 0.35 }), // nose to the ground: elbows bent, shoulders low
   tuck: pose({ drop: 0.035, back: 0, pitch: -0.05, flex: 0.13, neck: -0.12, time: 0.25 }),
   stretch: pose({ drop: 0.125, back: -0.12, pitch: 0.42, flex: -0.14, neck: -0.45, head: -0.3, fore: [0.02, 0.29], hind: [0.0, -0.05], time: 0.7 }),
 };
 
-const AFOOT = new Set(['stand', 'tuck', 'drink', 'paw', 'tug']), GRIP = 16, REACH = 0.40, TAUT = 0.045; // TAUT: a leg this much too short for its paw is stretched out; both in leg lengths.
+const AFOOT = new Set(['stand', 'tuck', 'drink', 'paw', 'tug', 'squat', 'snuffle']), GRIP = 16, REACH = 0.40, TAUT = 0.045; // TAUT: a leg this much too short for its paw is stretched out; both in leg lengths.
 // GRIP: m/s² his paws can push him with; REACH: how far a paw he stands on may be from its place under him, in leg lengths
+/** Which way the thigh, the shin and the hock of a lifted leg point, out from him, up, ahead: the boxer's and the little one's. */
+const HIKE = { big: [[0.93, -1.03, 0.35], [-0.24, -0.70, -1.38], [0.71, -0.05, -0.01]], small: [[0.35, -0.72, 0.28], [0.17, 0.05, -1.07], [0.64, -0.18, -0.54]] };
 const SPINE = ['pelvis', 'spine1', 'spine2', 'chest'], SWAY = [0.20, 0.11, 0.02, 0], BEAN = [0.62, 0.40, 0.10, -0.16], TWIST = [0.22, 0.30, 0.36, 0.38];
 const HF = { gap: 0, z: 0 }, HB = { gap: 0, z: 0 }, HH = { gap: 0, z: 0 };
 /** This build against Cuervo's: h the height of the back, leg the hind legs, len nose to tail, wide the stance, snout head to nose tip. */
@@ -133,7 +138,7 @@ class Leg {
     const at = (n) => body.rest[n + (s > 0 ? 'L' : 'R')], names = k ? ['scapula', 'humerus', 'radius', 'carpus', 'toesF'] : [null, 'thigh', 'shin', 'meta', 'toesH'];
     Object.assign(this, { k, s, names: names.map((n) => n && n + (s > 0 ? 'L' : 'R')), top: at(names[1]), knee: at(names[2]), ankle: at(names[3]), toe: at(names[4]) });
     this.home = V(this.toe.x, 0, this.toe.z);
-    this.at = V(); this.from = V(); this.to = V(); this.rel = V(); this.off = 0.6; this.down = true; this.p = 0; this.lift = 0; this.free = 0; this.reach = V(); this.step = null; this.pitch = 0; this.curl = 0; this.give = V(); this.pull = 0; this.paddle = 0; this.on = null; this.limp = new Swing(1.7, 0.22); this.loose = 0; this.over = 0; this.way = 0; this.lifted = 0; this.beat = 0; this.load = 0;
+    this.at = V(); this.from = V(); this.to = V(); this.rel = V(); this.off = 0.6; this.down = true; this.p = 0; this.lift = 0; this.free = 0; this.reach = V(); this.step = null; this.pitch = 0; this.curl = 0; this.give = V(); this.pull = 0; this.paddle = 0; this.on = null; this.hike = 0; this.sweep = 0; this.limp = new Swing(1.7, 0.22); this.loose = 0; this.over = 0; this.way = 0; this.lifted = 0; this.beat = 0; this.load = 0;
     this.long = this.top.distanceTo(this.knee) + (k ? this.knee.distanceTo(this.toe) : this.knee.distanceTo(this.ankle)); // straight
   }
 }
@@ -177,6 +182,7 @@ export class Body {
     this.eyes = { yaw: 0, pitch: 0, t: 0 };
     this.bean = 0; this.hips = new Spring(); this.wave = [0, 0, 0, 0, 0]; this.contact = { dy: 0, dp: 0, up: new Spring(), tip: new Spring(), head: 0, fall: 0 };
     this.sky = 0; this.jolt = 0; this.stretch = 0; this.away = new Spring(); this.propped = 0; this.air = new Spring(); this.proud = 0; this.air2 = new Spring();
+    this.hikeSide = 0; this.scrape = 0; this.after = null; // nature.js: which hind leg is up, seconds into a scratching of the ground, and a last touch to neck and tail
     this.tail = bones.tail3 ? new Tail(this, coat) : null; // a nub is just wagged; a real tail is its own thing
     this.feel(coat, index);
   }
@@ -268,7 +274,7 @@ export class Body {
   height() { const s = Math.sin(this.yaw) * 0.27 * this.k.len, c = Math.cos(this.yaw) * 0.27 * this.k.len, { x, z } = this.place; return (this.ground(x + s, z + c) + this.ground(x - s, z - c)) / 2; }
 
   /** On his feet, so that they can take him somewhere. */
-  get afoot() { const S = this.s; return AFOOT.has(this.pose) && S.drop.v < 0.06 * this.k.h && S.air.v < 0.05; }
+  get afoot() { const S = this.s; return AFOOT.has(this.pose) && (S.drop.v < 0.06 * this.k.h || this.pose === 'squat' || this.pose === 'snuffle') && S.air.v < 0.05; }
 
   /** Lying as he meant to: down, and his forepaws out in front of him. */
   get laid() { return this.s.drop.v > 0.94 * POSES.lie.drop * this.k.h && this.legs.every((l) => l.down && !l.step && (!l.k || (this.home(l, a1), Math.hypot(a1.x - l.at.x, a1.z - l.at.z) < 0.05 * this.k.leg))); }
@@ -312,11 +318,12 @@ export class Body {
     this.carry(dt, speed, spin); this.shove.set(0, 0, 0);
     const P = (this.poses ?? POSES)[this.pose], S = this.s, K = this.k; // poses, tempo, nodding: an animal of another kind brings its own
     const early = P === POSES.lie && S.drop.v < 0.6 * P.drop * K.h && this.legs.some((l) => l.k && !l.free && (this.home(l, a1), Math.hypot(a1.x - l.at.x, a1.z - l.at.z) > 0.16 * K.leg)); // he sets his forepaws out before he lets himself down between them
-    for (const k of Object.keys(STAND)) if (k !== 'time') { if (Array.isArray(P[k])) { S[k][0].to(P[k][0] * K.wide, dt, P.time * 0.5); S[k][1].to(P[k][1] * K.len * (P === POSES.lie && k === 'fore' ? this.tuck : 1), dt, P.time * 0.5); } else S[k].to(k === 'roll' || k === 'bend' ? P[k] * this.side : k === 'drop' ? P[k] * K.h * (early ? 0.3 : 1) : k === 'back' ? P[k] * K.len : P[k], dt, P.time); }
+    for (const k of Object.keys(STAND)) if (k !== 'time') { if (Array.isArray(P[k])) { S[k][0].to(P[k][0] * K.wide, dt, P.time * 0.5); S[k][1].to(P[k][1] * K.len * (P === POSES.lie && k === 'fore' ? this.tuck : 1), dt, P.time * 0.5); } else S[k].to(k === 'roll' || k === 'bend' || k === 'shift' ? P[k] * this.side : k === 'drop' ? P[k] * K.h * (early ? 0.3 : 1) : k === 'back' ? P[k] * K.len : P[k], dt, P.time); }
     S.air.v = soft(Math.abs(S.roll.v), 0.12, 0.95); // his legs come off the ground as he goes over, and find it again as he comes back
     this.walk(dt);
     this.trunk(dt);
     this.face(dt);
+    this.after?.(this, dt);
     this.collar?.update(dt, this);
     this.fresh = false;
     this.send();
@@ -339,7 +346,11 @@ export class Body {
       if (want) for (let i = 0; i < 4; i++) { const off = near((want[i] - this.order[i]) * 2 * PI) / (2 * PI); this.order[i] = frac(this.order[i] + clamp(off, -dt * 1.1, dt * 1.1)); }
     }
     legs.forEach((l, i) => {
-      const D = spans[l.k], free = this.s.air.v > 0.02 || l.pull > 0.02 || l.paddle > 0.02;
+      if (!l.k) { // a hind leg lifted on purpose, and the two or three stiff kicks that throw grass back, one leg and then the other
+        const up = this.hikeSide === l.s ? 1 : 0; l.hike += (up - l.hike) * ease(dt, up ? 7 : 10); if (!up && l.hike < 0.03) l.hike = 0;
+        const kick = this.scrape > 0 ? Math.floor(this.scrape / 0.42) : -1; l.sweep = kick >= 0 && kick < 3 && (kick % 2 ? -1 : 1) === l.s ? frac(this.scrape / 0.42) : 0;
+      }
+      const D = spans[l.k], free = this.s.air.v > 0.02 || l.pull > 0.02 || l.paddle > 0.02 || l.hike > 0 || l.sweep > 0;
       if (free) { if (!l.free) { l.free = 1; l.from.copy(l.at); l.down = false; l.step = null; } return; }
       if (l.free) { l.free = 0; l.down = false; l.step = { t: 0.35, long: 0.2 }; l.from.copy(l.at); } // back down to the ground
       if (this.going && !l.step) {
@@ -448,7 +459,7 @@ export class Body {
     const up = MID.y - drop + b.y - (u > 0.3 ? 0.036 * tall * soft(u, 0.3, 7) : 0) + this.hop - low2 * 0.035 * tall + this.propped, tip = slope + S.pitch.v + b.a + low2 * 0.20; // he gives at the shoulders to get his nose down
     const T = q1, { q, p, rest } = this, K = this.contact;
     const place = (dy, dp) => {
-      a1.set(wig * 0.018 * len * turned, up + dy, MID.z + S.back.v); T.setFromEuler(e1.set(tip + dp, 0, roll, 'YXZ'));
+      a1.set(wig * 0.018 * len * turned + S.shift.v * broad, up + dy, MID.z + S.back.v); T.setFromEuler(e1.set(tip + dp, 0, roll, 'YXZ'));
       for (let i = 0; i < 4; i++) { // his shoulders stay over his front feet; it is his hips that swing, and at his gladdest he folds up sideways like a bean
         const k = i - 1.5; q[SPINE[i]].copy(T).multiply(q2.setFromEuler(e1.set(flex * k, bend * k + SWAY[i] * wig * (1 - turned) + BEAN[i] * bean, twist(3 - i) * TWIST[i] + (i ? 0 : wig * 0.07), 'YXZ')));
       }
@@ -494,7 +505,8 @@ export class Body {
       if (!l.k || this.s.air.v > 0.02 || !pull) { this.home(l, a2); l.reach.copy(this.local(a2, a3)); l.reach.y = a2.y - this.place.y; a2.copy(l.reach); } else // the paw it goes back to when he lets it down
       if (l.on) { a2.copy(l.on).divideScalar(this.size); this.local(a2, a3); a2.set(a3.x, a2.y - this.place.y, a3.z); } // laid on something: that spot, wherever he moves
       else a2.copy(l.reach).sub(rest[hold]).applyQuaternion(base).add(p[hold]);
-      const k = Math.max(this.s.air.v, pull, l.paddle);
+      if (l.sweep) { const u = l.sweep, out = u < 0.55 ? Math.sin(u / 0.55 * PI / 2) : Math.cos((u - 0.55) / 0.45 * PI / 2); a2.z -= 0.24 * this.k.leg * out; a2.y += (u < 0.55 ? 0.042 : 0.042 + 0.07 * Math.sin((u - 0.55) / 0.45 * PI)) * this.k.leg; } // back along the ground, and forward through the air
+      const k = Math.max(this.s.air.v, pull, l.paddle, l.sweep ? 1 : 0);
       if (l.held === undefined || !l.held) { l.held = V().copy(T); }
       l.held.lerp(a2, ease(dt, 6 + 16 * k)); T.copy(l.held);
       T.y = Math.max(T.y, this.ground(l.at.x, l.at.z) - this.place.y);
@@ -566,6 +578,20 @@ export class Body {
       q[toes].copy(q2).multiply(q3.setFromAxisAngle(X, l.roll));
     }
     if (l.free && loose > 0) this.hangs(l, base, dt, loose); else if (dt) l.over *= Math.exp(-dt * 9);
+    if (l.hike > 0) this.hiked(l, base);
+  }
+
+  /** A hind leg lifted: the knee out and a little ahead, the shin back to a foot off the ground at half the height of his hip. */
+  hiked(l, base) {
+    const { q, p, off } = this, [, upper, lower, foot, toes] = l.names, k = soft(l.hike, 0, 1), W = this.other ? HIKE.small : HIKE.big;
+    // each bone laid along a line of its own. The lines were searched for over the skin: much of a haunch rides the hips, and past these it is drawn out into a flap
+    const aim = (bone, next, from, [x, y, z]) => { a3.copy(off[next]).applyQuaternion(from).normalize(); q2.setFromUnitVectors(a3, a4.set(l.s * x, y, z).normalize()); return q3.copy(q2).multiply(from); };
+    q[upper].slerp(aim(upper, lower, base, W[0]), k);
+    q[lower].slerp(aim(lower, foot, q[upper], W[1]), k);
+    q[foot].slerp(aim(foot, toes, q[lower], W[2]), k);
+    q[toes].slerp(q3.copy(q[foot]).multiply(q2.setFromAxisAngle(X, 0.55)), k);
+    p[lower].copy(off[lower]).applyQuaternion(q[upper]).add(p[upper]); p[foot].copy(off[foot]).applyQuaternion(q[lower]).add(p[lower]); p[toes].copy(off[toes]).applyQuaternion(q[foot]).add(p[foot]);
+    const T = p[toes], sin = Math.sin(this.yaw), cos = Math.cos(this.yaw); l.at.set(this.place.x + T.x * cos + T.z * sin, Math.max(this.ground(l.at.x, l.at.z), this.place.y + T.y - l.toe.y), this.place.z - T.x * sin + T.z * cos); // where it steps down from
   }
 
   /** At full stretch a leg may come up a little short of its paw: the shoulder or hip slides that last bit, so the paw stays put. How short it was tells carry() that this leg has no more to give. */

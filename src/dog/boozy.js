@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { Dog } from './dog.js';
+import { PRIVATE } from './nature.js';
 import { COAT, SHORT, loadPet } from './load.js';
 
 const { clamp, lerp } = THREE.MathUtils, R = Math.random;
@@ -30,7 +31,7 @@ export class Boozy extends Dog {
   constructor(world) { super(world, { top: 10, run: 10, sounds: SOUNDS, shadows: true, boss: true, stays: 8, beside: 1.15 }); this.taking = null; }
 
   /** The one he orders about, if he is near and free to be. */
-  get pal() { return Dog.all.find((o) => o !== this && !o.boss && !o.called && o.doing !== 'yield' && o.speed < 3 && Math.hypot(o.place.x - this.place.x, o.place.z - this.place.z) < 14); }
+  get pal() { return Dog.all.find((o) => o !== this && !o.boss && !o.called && o.doing !== 'yield' && !PRIVATE.has(o.doing) && o.speed < 3 && Math.hypot(o.place.x - this.place.x, o.place.z - this.place.z) < 14); }
 
   odds(pool) {
     const pal = this.pal, up = pal?.body.pose === 'stand';

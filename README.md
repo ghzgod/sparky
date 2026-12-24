@@ -30,6 +30,7 @@ There is no looped animation sliding over a floor. His body is a mass that only 
 
 - A planted hoof is a fixed point in the world. His body travels over it, and it lifts when the leg runs out of reach.
 - The dogs move by the same rule: the paws that are down carry the body, and it goes no farther than they reach.
+- Dogs live by their noses. They sniff posts, trees, each other and Sparky's muzzle, lift a leg where it matters, and squat when they have to. Sparky lifts his tail and lets it drop.
 - A dog that lies down or rolls over is handed to a real physics engine: weight, ground and joints decide how he lies, and his muscles only lead. It is fetched after the ride begins and sleeps when he does.
 - Legs only push, within the grip a hoof has on dirt. With no hoof down, he falls freely until the next one lands.
 - Elbows, knees, stifles, hocks and fetlocks stop where a real horse's do.

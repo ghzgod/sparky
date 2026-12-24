@@ -32,6 +32,8 @@ export class Habits {
     this.point = null; // the direction, from his nose, of what he listens to
     this.keen = false; this.pin = 0; this.proud = 0; // eyes and ears on the cattle: ears hard forward or laid back, neck arched and tail up
     this.mouth = new THREE.Vector3();
+    this.nuzzle = null; // a dog with his nose lifted to Sparky's (nature.js): the head comes down to him
+    this.due = rand(250, 600); this.dung = null; this.onDrop = null; // seconds of play till he next lifts his tail, and what falls then
     this.tuft = tuft(face.jaw2.frame); face.jaw2.add(this.tuft);
   }
 
@@ -57,6 +59,30 @@ export class Habits {
     // under the throat he stretches up further the longer it goes on; on the side of the neck only when it happens to hit the spot
     if (part === 'throat' || (part === 'neck' || part === 'mane') && this.spot) this.itch = Math.min(1, this.itch + Math.min(speed, 1.2) * (part === 'throat' ? 0.042 : 0.02));
     this.joy = Math.min(1, this.joy + Math.min(speed, 1.2) * 0.012 * (part === 'rump' ? 2 : part === 'leg' ? 0.5 : 1));
+  }
+
+  /** He lifts his tail at the next chance (tests; otherwise every 8 to 15 minutes of play). */
+  drop() { this.due = 0; }
+
+  /** Standing, grazing or walking, never faster: the dock up and to one side, six to twelve balls one after another, and the tail down with a swish. Returns [lift, swing]. */
+  droppings(dt, gone) {
+    const s = this.stride, fast = s.speed > 2.2 || s.leap?.on;
+    let d = this.dung;
+    if (!d) {
+      if (!gone) this.due -= dt;
+      if (this.due > 0 || gone || fast || this.loved || this.nuzzle) return null;
+      d = this.dung = { t: 0, left: 6 + Math.floor(rand(0, 7)), next: 0.9, side: Math.random() < 0.5 ? -1 : 1, after: 0 };
+      d.gap = rand(3, 5) / d.left;
+      this.due = rand(480, 900);
+    }
+    d.t += dt;
+    if (fast) d.left = 0;
+    if (d.left > 0) {
+      if (d.t > d.next) { d.left--; d.next += d.gap * rand(0.6, 1.4); this.onDrop?.(); }
+      return d;
+    }
+    if ((d.after += dt) > 0.7) { this.dung = null; this.swat = 0; this.way = -d.side; this.fly = rand(5, 16); } // and a swish
+    return d;
   }
 
   set(act) {
@@ -114,6 +140,17 @@ export class Habits {
     this.swat += dt / 1.5;
     if (this.swat < 1) tail += Math.sin(this.swat * Math.PI * 3) * (1 - this.swat) * 0.95 * this.way;
     up += clamp((s.speed - 3) / 8, 0, 0.5);
+    const dung = this.droppings(dt, gone);
+    if (dung && dung.after < 0.3) { up += 1.6; tail += 0.55 * dung.side; }
+
+    // a dog's nose at his: down goes his head to it, ears to it, nostrils wide
+    if (this.nuzzle && still) {
+      const b = this.nuzzle.body, lip = this.lip(), want = b.noseAt.y + (b.size < 0.7 ? 0.0 : 0.02);
+      this.sunk = clamp((this.sunk ?? 0.35) + clamp((lip.y - want) * 0.9, -0.35, 0.4) * dt, 0.15, 1.12);
+      s.graze = this.sunk; s.glance = clamp(near(Math.atan2(b.place.x - this.front.x, b.place.z - this.front.z) - s.yaw) * 0.6, -0.35, 0.35);
+      w.flare += 0.5 + 0.4 * Math.sin(c * 9) * Math.max(0, Math.sin(c * 1.9)); w.earL = w.earR = -0.1; w.side += 0.25 * noise(c * 2.3, 5.1);
+      if (this.sunk > 0.3 && !this.puffed && Math.abs(lip.y - want) < 0.08) { this.puffed = true; this.sound.play('sigh', { level: 0.4 }); }
+    } else if (this.sunk !== undefined) { this.sunk = undefined; this.puffed = false; if (still && this.act === 'none') s.graze = s.glance = 0; }
 
     // what a brush does to him
     if (bliss > 0.02) {

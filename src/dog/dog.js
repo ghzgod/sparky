@@ -10,6 +10,7 @@ import { Path } from '../game/path.js';
 import { Body, POSES } from './body.js';
 import { Regard } from './regard.js';
 import { dogCircles } from '../game/walker.js';
+import { WAYS } from './nature.js';
 
 const { clamp, lerp } = THREE.MathUtils, R = Math.random;
 const near = (a) => Math.atan2(Math.sin(a), Math.cos(a)), soft = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -86,7 +87,8 @@ export class Dog {
   /** She whistled. */
   call() {
     this.sound.play(this.voiceOf('call')); this.called = 1; this.held = 0; this.quiet = 0; this.want = 'stand'; this.body.nose = null; this.spotted = false;
-    this.begin('come', 40); this.wait = this.far > 12 ? 0.45 : 0.28;
+    const caught = this.body.pose === 'squat' || this.body.pose === 'hike'; // he gets up with what dignity he has, and then he comes
+    this.begin('come', 40); this.wait = caught ? 0.8 : this.far > 12 ? 0.45 : 0.28;
   }
   /** Off you go. */
   free() { if (!this.called) return; this.called = 0; this.touch = 0; this.want = 'stand'; this.begin(R() < 0.6 && this.puff < 0.5 ? 'zoom' : 'follow', 8); this.onNews?.('gone'); }
@@ -120,7 +122,7 @@ export class Dog {
 
   steer(dt) {
     const p = this.place, b = this.body, s = this.stride, u = this.speed;
-    const up = b.pose === 'stand' || b.pose === 'tuck' || b.pose === 'drink' || b.pose === 'tug', free = up && (b.pose === 'tug' || b.s.drop.v < 0.05) && b.s.air.v < 0.05 && Math.abs(b.s.pitch.v) < 0.2;
+    const up = b.pose === 'stand' || b.pose === 'tuck' || b.pose === 'drink' || b.pose === 'tug' || b.pose === 'snuffle', free = up && (b.pose === 'tug' || b.pose === 'snuffle' || b.s.drop.v < 0.05 && Math.abs(b.s.pitch.v) < 0.2) && b.s.air.v < 0.05; // nose down he walks bent at the elbows
     let want = free ? this.wish : 0, w = 0, head = free ? this.turn : 0;
     if (want > 0) {
       const reach = 1.6 + u * 0.75;
@@ -170,7 +172,7 @@ export class Dog {
   apart(dt) {
     const p = this.place, sx = Math.sin(this.body.yaw), sz = Math.cos(this.body.yaw);
     for (const o of Dog.all) {
-      if (o === this || Math.hypot(o.place.x - p.x, o.place.z - p.z) > 1.5) continue;
+      if (o === this || o.doing === 'greet' && this.doing === 'greet' && this.nature.meet?.part === 'noses' || Math.hypot(o.place.x - p.x, o.place.z - p.z) > 1.5) continue; // noses to noses they mean to touch; going round they keep their bodies apart
       const c = dogCircles(o, o.ring);
       for (let i = 0; i < c.length; i += 3) this.shove(c[i], c[i + 1], c[i + 2], sx, sz, dt);
     }
@@ -190,12 +192,12 @@ export class Dog {
     const b = this.body, line = ['stand', 'sit', 'lie', 'belly'], want = this.roused > 0 ? 'stand' : this.want;
     this.held += dt; this.roused = Math.max(0, (this.roused ?? 0) - dt);
     let i = line.indexOf(b.pose), j = line.indexOf(want);
-    if (i < 0 || j < 0) { if (b.pose !== want && (want === 'tuck' || b.stepping < 0.3)) { b.pose = want; this.held = 0; } return; }
+    if (i < 0 || j < 0) { if (b.pose !== want && (want === 'tuck' || want === 'snuffle' || b.pose === 'snuffle' || b.stepping < 0.3)) { b.pose = want; this.held = 0; } return; }
     if (i === j || this.held < POSES[b.pose].time * 0.9 * b.pace || (i === 0 && b.stepping > 0.2)) return;
     b.pose = i === 0 || j === 0 && i < 3 ? (j === 3 ? 'lie' : want) : line[i + Math.sign(j - i)]; this.held = 0;
   }
 
-  begin(doing, long = 8) { this.last = this.doing; this.doing = doing; this.t = 0; this.long = long; this.part = 0; this.want = 'stand'; this.stuck = 0; const b = this.body; b.nose = null; b.box = 0; b.tilt = 0; b.sky = 0; b.stretch = 0; b.shake = 0; b.bean = 0; b.sky = 0; b.kick = 0; b.proud = 0; b.legs.forEach((l) => { l.pull = 0; l.paddle = 0; l.on = null; }); this.lapping = false; }
+  begin(doing, long = 8) { this.last = this.doing; this.doing = doing; this.t = 0; this.long = long; this.part = 0; this.want = 'stand'; this.stuck = 0; const b = this.body; b.nose = null; b.box = 0; b.tilt = 0; b.sky = 0; b.stretch = 0; b.shake = 0; b.bean = 0; b.sky = 0; b.kick = 0; b.proud = 0; b.legs.forEach((l) => { l.pull = 0; l.paddle = 0; l.on = null; }); this.lapping = false; this.tidy(); this.nature?.began(this, doing); }
 
   /** What next? He leans to play when he is fresh and to lying down when he is not. */
   choose() {
@@ -203,11 +205,12 @@ export class Dog {
     if (!still) return this.roam();
     const pool = this.last !== 'drink' && pondsNear(p.x + origin.x, p.z + origin.z, 34)[0];
     const odds = this.odds(pool);
+    this.nature?.odds(this, odds); // marking, squatting, greeting and the rest, when it is time (nature.js)
     delete odds[this.doing];
     let r = R() * Object.values(odds).reduce((a, b) => a + b, 0), pick = 'sniff';
     for (const [k, o] of Object.entries(odds)) if ((r -= o) < 0) { pick = k; break; }
     this.pool = pool;
-    this.begin(pick, this.lasts()[pick]);
+    this.begin(pick, this.lasts()[pick] ?? this.nature.lasts()[pick]);
   }
   /** While the horse goes. */
   roam() { const r = R(); this.side = R() < 0.72 ? this.side : -this.side; return r < 0.60 ? this.begin('follow', 7 + R() * 9) : r < 0.80 && this.puff < 0.6 ? this.begin('scout', 9) : this.begin('sniff', 3.5); }
@@ -299,13 +302,6 @@ export class Dog {
     const s = this.stride, p = this.place, a0 = Math.atan2(p.x - s.place.x, p.z - s.place.z);
     for (let i = 0; i < 10; i++) { const a = a0 + (R() - 0.5) * 2 * turn, r = least + R() * (most - least), x = s.place.x + Math.sin(a) * r, z = s.place.z + Math.cos(a) * r; this.path.around(x, z, 3); if (deep(x, z) < 0 && this.path.open(x, z, this.half + 0.1) && this.path.clear(x, z, 0, 0.7) > 0.6 && this.path.clear(x, z, Math.PI, 0.7) > 0.6) { this.goal.set(x, 0, z); return true; } }
     this.goal.copy(p); return false;
-  }
-  sniff(dt) {
-    const T = this.next, b = this.body;
-    if (!this.part || this.part === 1 && this.go(this.goal.x, this.goal.z, 0.95, 0.3) < 0.35) { if (!this.part || (this.pause = (this.pause ?? 0) + dt) > 1.6) { this.pause = 0; this.around(2.6, 8); this.part = 1; } }
-    b.nose = 0.035; b.wag = 0.5;
-    T.sniff -= dt; if (T.sniff < 0) { T.sniff = 1 + R() * 1.6; this.say('sniff', { level: 0.8 }); }
-    if (this.t > this.long - 0.6 && R() < dt * 0.7) this.sneeze();
   }
   sneeze() { this.say('sneeze', { level: 0.7 }); }
   zoom(dt) { // the boxer special: flat out, tail tucked, round and round for no reason at all
@@ -473,3 +469,4 @@ export class Dog {
     if (this.part) this.go(this.goal.x, this.goal.z, this.herded ? 2.4 : 0.9, 0.3);
   }
 }
+Object.assign(Dog.prototype, WAYS); // sniff, mark, squat, greet, nose, hand
