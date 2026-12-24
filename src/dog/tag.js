@@ -1,5 +1,7 @@
 /** A name tag without its collar: long hair hides the strap, and what shows is the tag, hung at the throat and lying on the chest hair by its own weight. */
 import * as THREE from 'three/webgpu';
+import { normalize, positionLocal } from 'three/tsl';
+import { eyeAt } from '../horse/materials.js';
 
 const V = () => new THREE.Vector3(), a = V(), b = V(), c = V(), d = V(), x = V(), y = V(), z = V(), back = new THREE.Quaternion(), m = new THREE.Matrix4(), G = 9.81;
 
@@ -25,6 +27,7 @@ export class Tag {
     this.k = this.line.reduce((k, l, i, all) => (Math.abs(l.rest.y - at) < Math.abs(all[k].rest.y - at) ? i : k), 0);
     this.group = new THREE.Group(); this.ball = V(); this.old = V(); this.was = V(); this.fresh = true;
     const steel = new THREE.MeshStandardNodeMaterial({ color: 0xc9ccd0, roughness: 0.3, metalness: 0.9 }), paint = new THREE.MeshStandardNodeMaterial({ color, roughness: 0.7 });
+    for (const mat of [steel, paint]) mat.positionNode = positionLocal.add(normalize(eyeAt().sub(positionLocal)).mul(deep * 0.42)); // it lies in the hair, and the loose ends in front of it part
     const put = (g, mat) => { const o = new THREE.Mesh(g, mat); o.frustumCulled = false; o.receiveShadow = true; this.group.add(o); return o; }, how = (t) => ({ depth: t, bevelSize: r * 0.05, bevelThickness: r * 0.05, bevelSegments: 2, curveSegments: 14 });
     put(new THREE.ExtrudeGeometry(heart(r), how(r * 0.07)).translate(0, -this.bob, 0), steel);
     this.band = put(new THREE.ExtrudeGeometry(heart(r * 0.86), how(r * 0.05)).translate(0, -this.bob, r * 0.06), paint); this.band.castShadow = true;
@@ -36,8 +39,8 @@ export class Tag {
   update(dt, body) {
     const { line, ball, old, bob, deep } = this, root = body.root;
     for (const l of line) { l.p.set(0, 0, 0); let w = 0; for (const [n, f] of l.on) { if (!body.q[n]) continue; l.p.addScaledVector(a.copy(l.rest).sub(body.rest[n]).applyQuaternion(body.q[n]).add(body.p[n]), f); w += f; } l.p.divideScalar(w || 1); }
-    // out from the throat, square to its line
-    const out = (i, to) => { const lo = line[Math.max(0, i - 1)].p, hi = line[Math.min(line.length - 1, i + 1)].p; x.set(1, 0, 0).applyQuaternion(body.q.chest); return to.crossVectors(x, a.copy(hi).sub(lo)).normalize(); };
+    // out from the throat, square to its line: the lie of the whole chest, since the hair evens out the folds under it
+    const out = (i, to) => { const lo = line[Math.max(0, Math.min(i, this.k) - 3)].p, hi = line[Math.min(line.length - 1, i + 1, this.k + 1)].p; x.set(1, 0, 0).applyQuaternion(body.q.chest); return to.crossVectors(x, a.copy(hi).sub(lo)).normalize(); };
     const hook = this.hook ??= V(); hook.copy(line[this.k].p).addScaledVector(out(this.k, z), deep * 0.8);
     const world = (this.w ??= V()).copy(hook).applyQuaternion(root.quaternion).add(root.position);
     if (body.fresh || this.fresh || this.was.distanceTo(world) > 1) { ball.copy(world); ball.y -= bob; old.copy(ball); this.was.copy(world); this.fresh = false; }
@@ -54,7 +57,7 @@ export class Tag {
       }
     }
     this.was.copy(world);
-    y.copy(world).sub(ball).applyQuaternion(back).normalize(); z.addScaledVector(y, -z.dot(y)).normalize();
-    this.group.position.copy(hook); this.group.quaternion.setFromRotationMatrix(m.makeBasis(c.crossVectors(y, z), y, z));
+    y.copy(world).sub(ball).applyQuaternion(back).normalize(); x.set(1, 0, 0).applyQuaternion(body.q.chest); x.addScaledVector(y, -x.dot(y)).normalize(); z.crossVectors(x, y); // flat to his chest, whichever way his throat points
+    this.group.position.copy(hook); this.group.quaternion.setFromRotationMatrix(m.makeBasis(x, y, z));
   }
 }

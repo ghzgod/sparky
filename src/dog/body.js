@@ -745,12 +745,12 @@ export class Body {
     }
     set('flewL', H.flew.v * 0.3, 0, H.flew.v * 0.7 + H.flewz.v); set('flewR', H.flew.v * 0.3, 0, -H.flew.v * 0.7 + H.flewz.v);
 
-    // mouth and tongue: small quick breaths when he pants
-    const puff = Math.sin(this.breath * 2 * PI), open = this.mouth.to(this.grip ? 0.16 : clamp(Math.max(this.gape, this.pant * (0.62 + 0.10 * puff), this.lick * 0.35, this.lap * 0.3), 0, 1), dt, 0.07);
+    // mouth and tongue: small quick breaths when he pants, and lips that meet when he does not
+    const puff = Math.sin(this.breath * 2 * PI), breathy = this.pant * soft(this.pant, 0.30, 0.55), open = this.mouth.to(this.grip ? 0.16 : clamp(Math.max(this.gape, breathy * (0.62 + 0.10 * puff), this.lick * 0.35, this.lap * 0.3), 0, 1), dt, 0.07);
     set('jaw', open * 0.44, 0, 0);
     if (this.tongue) {
       const k = open * 0.44, c = Math.cos(k), n = Math.sin(k), d = this.tongue.down.set(0, -1, 0).applyQuaternion(q2.copy(this.root.quaternion).multiply(q.head).invert()); d.set(d.x, d.y * c + d.z * n, d.z * c - d.y * n); // which way is down, for his jaw
-      this.tongue.update(dt, { open, out: this.grip ? 0 : clamp(this.pant * 0.95 + this.lick, 0, 1), lap: this.lap, lick: this.lick, down: d, nod: H.tongue.v, sway: H.tongz.v, puff });
+      this.tongue.update(dt, { open, out: this.grip ? 0 : clamp(breathy * 0.95 + this.lick, 0, 1), lap: this.lap, lick: this.lick, down: d, nod: H.tongue.v, sway: H.tongz.v, puff });
     }
 
     // eyes: they lead the head, and dart

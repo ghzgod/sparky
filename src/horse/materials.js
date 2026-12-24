@@ -26,7 +26,8 @@ class StrandLightingModel extends THREE.PhongLightingModel {
     super.indirect(builder);
     const soft = builder.context.reflectedLight.indirectDiffuse, bright = vec3(0.2126, 0.7152, 0.0722);
     // pale hair is lit in the shade by light handed from strand to strand, which takes on the hair's own cream and loses the blue of the sky
-    if (this.pale) soft.assign(mix(soft, diffuseColor.rgb.mul(dot(soft, bright)).div(max(dot(diffuseColor.rgb, bright), 0.02)), 0.8));
+    const own = dot(diffuseColor.rgb, bright);
+    soft.assign(mix(soft, diffuseColor.rgb.mul(dot(soft, bright)).div(max(own, 0.02)), this.pale ? 0.8 : smoothstep(0.22, 0.55, own).mul(0.75))); // so are white socks, a white chest, a blaze
     soft.mulAssign(warmShade(diffuseColor.rgb, this.shade).mul(coatUniforms.fill));
     if (this.sheen) { // black hair is still shiny: in the shade it is seen by the sky it mirrors, not by its color
       const { irradiance, ambientOcclusion, reflectedLight } = builder.context, facing = clamp(dot(normalView, positionViewDirection), 0, 1), along = dot(normalize(tangentView), positionViewDirection);

@@ -28,7 +28,7 @@ function cuervoTags(add, metal) {
 const asPainted = (c) => c;
 /** A coat: the materials that are this animal's own. This one shows the paint as it is. */
 export const COAT = { skin: (maps, how) => makeCoat(maps, { tint: asPainted, ...how }), eye: makeEye, rest: makeRest };
-const CUERVO_COAT = { skin: makeCoat, eye: (e) => makeEye(e, { iris: 1.12, up: 0.19, hue: [0.066, 0.022, 0.008] }), rest: makeRest };
+const CUERVO_COAT = { skin: makeCoat, eye: (e) => makeEye(e, { iris: 1.14, up: 0.15, hue: [0.040, 0.015, 0.006] }), rest: makeRest };
 /** A short even coat for an animal that does not bring its own: none on the nose and the soles, short on the face and ears. */
 export const SHORT = {
   make: (maps, how) => makeHairs(maps, { tint: asPainted, ...how }),
@@ -98,4 +98,4 @@ export async function loadPet(name, { shells = 4, hairs = 0, light = false, coat
   return { root, rig, bones, meshes, coat, fur, eyes, index, collar, tongue, sway, scale, name };
 }
 
-export const loadCuervo = (how = {}) => loadPet('cuervo', { coat: CUERVO_COAT, hair: CUERVO_HAIR, neck: { long: 0.556, wide: 0.0125, thick: 0.0046, color: [0.012, 0.150, 0.082] }, tags: cuervoTags, ...how });
+export const loadCuervo = (how = {}) => loadPet('cuervo', { coat: CUERVO_COAT, hair: CUERVO_HAIR, neck: { long: 0.652, wide: 0.0125, thick: 0.0046, color: [0.012, 0.150, 0.082] }, tags: cuervoTags, ...how });
