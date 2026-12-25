@@ -1,9 +1,6 @@
 /** The barn and its yard. Everything is built in world meters (barn door at 0,0 facing +z) and merged by material. */
 import * as THREE from 'three/webgpu';
-import {
-  abs, attribute, cameraProjectionMatrix, clamp, float, Fn, fract, min, mix, modelViewMatrix, mx_noise_float, normalMap,
-  positionGeometry, sin, smoothstep, texture, uv, varying, vec2, vec3, vec4, faceDirection,
-} from 'three/tsl';
+import { abs, attribute, cameraProjectionMatrix, clamp, float, Fn, fract, min, mix, modelViewMatrix, mx_noise_float, normalMap, positionGeometry, sin, smoothstep, texture, uv, varying, vec2, vec3, vec4, faceDirection, uniformArray } from 'three/tsl';
 import { height, random } from './height.js';
 import { origin, onShift, share } from './space.js';
 import { Fence } from './fence.js';
@@ -526,6 +523,11 @@ function litter(straw, count, pick) {
 }
 
 // ---------------------------------------------------------------- yard
+/** The stock tank, world meters: middle, half width to the middle of the rim tube on its long sides, top of the rim, the water. */
+export const TROUGH = { x: -8.4, z: 4.2, hx: 0.541, hz: 1.141, rim: 0.643, water: 0.598 };
+const rings = [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, -99, 0)), RINGS = uniformArray(rings, 'vec4'); let ring_ = 0;
+/** A ring spreading over its water from a spot, world meters. */
+export function troughDrop(x, z, strength = 1) { rings[ring_ = (ring_ + 1) % 4].set(x, z, share.time.value, strength); }
 function yard(wood, iron, straw, water, blockers, quality, fences, rails) {
   // paddocks either side, leaving the way out wide open
   fences.run(rails, [[-6.6, -14], [-22, -14], [-22, 15], [-10.5, 15], [-10.5, -3], [-6.6, -3]]);
@@ -550,7 +552,7 @@ function yard(wood, iron, straw, water, blockers, quality, fences, rails) {
   wall(0.02, 0.62, 0, [1.25, 1.3, 1.32], 1);
   wall(0.3, 0.62, -0.025, [0.55, 0.55, 0.52], -1);
   for (const [h, g] of [[0.625, -0.008], [0.44, 0.006], [0.24, 0.006], [0.05, 0.006]]) tube(iron, ring(h, g), 0.018, 5, { tint: [1.2, 1.24, 1.28] });
-  const surface = ring(0.52, -0.03), mid = water.vert(V(tx, 0.52, tz), V(0, 1, 0), 0.5, 0.5, [1, 1, 1], [0, 0, 0, 0], 1);
+  const level = TROUGH.water, surface = ring(level, -0.03), mid = water.vert(V(tx, level, tz), V(0, 1, 0), 0.5, 0.5, [1, 1, 1], [0, 0, 0, 0], 1);
   const ws = surface.map((p) => water.vert(p, V(0, 1, 0), p.x, p.z, [1, 1, 1], [0, 0, 0, 0], 1));
   for (let k = 1; k < ws.length; k++) water.i.push(mid, ws[k], ws[k - 1]);
   blockers.push({ x: tx, z: tz, hx: 0.57, hz: 0.86, tall: 0.65 }, { x: tx, z: tz, hx: 0.40, hz: 1.17, tall: 0.65 }); // its corners are round
@@ -702,7 +704,9 @@ function materials(maps, quality) {
   const water = new THREE.MeshStandardNodeMaterial({ roughness: 0.12, metalness: 0.0 });
   const rip = vec2(mx_noise_float(vec3(p.xz.mul(6), share.time.mul(0.5))), mx_noise_float(vec3(p.xz.mul(6).add(9.1), share.time.mul(0.5))));
   water.colorNode = vec3(0.012, 0.02, 0.016);
-  water.normalNode = normalMap(vec3(rip.mul(0.06).add(0.5), 1));
+  // and the rings from whatever has touched it
+  const ring = (i) => { const d = RINGS.element(i), off = p.xz.sub(d.xy), far = off.length().add(0.001), age = share.time.sub(d.z), front = far.sub(age.mul(0.28)); return off.div(far).mul(sin(front.mul(110)).mul(smoothstep(0.09, 0, abs(front.add(0.03)))).mul(age.mul(-1.6).exp()).mul(d.w)); };
+  water.normalNode = normalMap(vec3(rip.mul(0.06).add(ring(0).add(ring(1)).add(ring(2)).add(ring(3)).mul(0.22)).add(0.5), 1));
   // a little of the sky lies on it even with no environment map
   water.emissiveNode = vec3(0.014, 0.022, 0.028).add(vec3(rip.x.mul(0.006)));
 

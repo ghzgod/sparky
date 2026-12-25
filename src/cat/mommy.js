@@ -42,6 +42,7 @@ export class Mommy {
     };
     onShift((dx, dz) => { cat.shift(dx, dz); this.hand.x += dx; this.hand.z += dz; this.was.x += dx; this.was.z += dz; });
     if (cuervo) cuervo.polite = (dt) => this.sniffed(cuervo, dt);
+    if (cuervo) cuervo.tabby = this;
     if (boozy) boozy.cat = this;
   }
 
@@ -491,10 +492,28 @@ export class Mommy {
     dog.face(this.place.x, this.place.z); dog.body.nose = 0.16;
   }
 
+  /** He comes to see her where she sits, and up he goes, paws on the edge beside her: she turns to him; then a nose to his nose, or a paw to it. */
+  visited(dog, dt) {
+    const cat = this.cat, off = near(Math.atan2(dog.place.x - this.place.x, dog.place.z - this.place.z) - cat.yaw), here = dog.part === 6;
+    if (this.guest !== dog.dueCat) { this.guest = dog.dueCat; this.mood = R() < 0.4 ? 'cross' : 'kind'; this.swats = 1 + (R() < 0.5); this.greeted = 0; if (cat.doing) cat.doing.t = Math.max(cat.doing.t, cat.doing.long); }
+    this.long = Math.max(this.long, this.t + 6); this.watch = 'cuervo'; this.stare.t = Math.max(this.stare.t, 0.5); this.stare.behind = 0; this.next.act = Math.max(this.next.act, 4);
+    if (dog.part < 4 && this.turnTo === null && Math.abs(off) > 0.5 && !cat.busy) this.turnTo = near(cat.yaw + off);
+    this.next.pose = this.turnTo === null ? this.next.pose : 99;
+    if (this.turnTo === null && cat.pose === 'stand' && !cat.busy) { cat.set('sit'); this.next.pose = from(20, 40); }
+    if (!here) return;
+    this.greeted += dt;
+    if (this.mood === 'cross') {
+      cat.cross = this.greeted > 0.7 ? 1 : 0;
+      if (this.greeted > 1.5 && this.swats > 0 && !cat.doing && Math.abs(off) < 0.7) { cat.act('swat', 1.9, this.eyed.copy(dog.body.noseAt)); this.swats--; this.struck = 1.05; this.note('swat'); this.sound.play('hiss', { at: this.place, rate: 1.1 }); }
+      if (this.struck > 0 && (this.struck -= dt) <= 0) { dog.body.jolt = -0.5; dog.shooed = true; }
+    } else if (this.greeted > 1 && this.greeted < 1.1 && !cat.busy) cat.act('blink');
+    else if (this.greeted > 2.5) this.purrs = Math.max(this.purrs, 0.4);
+  }
+
   dogs(dt) {
     const T = this.next, c = this.cuervo, s = this.stride;
     T.tussle -= dt; T.polite -= dt;
-    if (c && T.polite <= 0 && this.grounded && this.doing === 'rest' && !c.called && s.speed < 0.3 && c.doing !== 'polite' && Math.hypot(c.place.x - this.place.x, c.place.z - this.place.z) < 6) { T.polite = from(120, 240); c.begin('polite', 10); c.part = 0; }
+    if (c && T.polite <= 0 && this.grounded && this.doing === 'rest' && !c.called && s.speed < 0.3 && c.doing !== 'polite' && c.doing !== 'visit' && Math.hypot(c.place.x - this.place.x, c.place.z - this.place.z) < 6) { T.polite = from(120, 240); c.begin('polite', 10); c.part = 0; }
   }
 
   // ---------------------------------------------------------------- every frame
@@ -519,7 +538,7 @@ export class Mommy {
     this.t += dt; this.touch = Math.max(0, this.touch - dt); this.love = Math.max(0, this.love - (this.touch > 0 ? 0 : dt * 0.02));
     cat.content = 1;
     if (this.doing !== 'loved') { cat.squint = 0; cat.tilt = 0; }
-    if (this.doing !== 'cross') { cat.cross = 0; this.safe(dt); this.calls(dt); this.dogs(dt); }
+    if (this.doing !== 'cross') { if (this.cuervo?.doing !== 'visit') cat.cross = 0; this.safe(dt); this.calls(dt); this.dogs(dt); }
     if (this.doing === 'go') {
       const J = this.job;
       if (J.stretch && J.wait > 0) J.wait -= dt; else { J.stretch = false; this.travel(dt); }

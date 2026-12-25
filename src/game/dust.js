@@ -41,6 +41,8 @@ export class Dust {
 
   /** A hoof goes into water whose surface is at height `level`. */
   splash(at, level, speed, ahead) { this.spray.burst(at, level, speed, ahead); }
+  /** One drop let fall, gone at height `level`. */
+  drip(at, level, r) { this.spray.drip(at, level, r); }
 
   update(dt) {
     this.spray.update(dt);
@@ -81,6 +83,11 @@ class Spray {
     this.all = Array.from({ length: DROPS }, () => ({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, level: 0 }));
     this.next = 0;
     onShift((dx, dz) => { for (const d of this.all) { d.x += dx; d.z += dz; } });
+  }
+
+  drip(at, level, r = 0.0045) {
+    const d = this.all[this.next = (this.next + 1) % DROPS];
+    Object.assign(d, { on: true, level, x: at.x, y: at.y, z: at.z, vx: 0, vy: -0.1, vz: 0, r });
   }
 
   burst(at, level, speed, ahead) {

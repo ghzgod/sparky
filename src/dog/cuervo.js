@@ -6,14 +6,18 @@
  */
 import * as THREE from 'three/webgpu';
 import { Dog } from './dog.js';
+import { POSES } from './body.js';
 import { PRIVATE } from './nature.js';
 import { share, origin } from '../world/space.js';
 import { pondsNear, water } from '../world/height.js';
+import { TROUGH, troughDrop } from '../world/barn.js';
 
 const R = Math.random, { clamp } = THREE.MathUtils;
 const near = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const soft = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const elbow = new THREE.Vector3(), knee = new THREE.Vector3();
+const elbow = new THREE.Vector3(), knee = new THREE.Vector3(), tip = new THREE.Vector3();
+// at the trough: how far his middle stands from the rim, and how far apart his paws go up on it
+const BACK = 0.40, SPREAD = 0.13, REACH = 0.25, FOLD = 2, UPS = new Set(['trough', 'visit']), BARREL = 0.33;
 /** What comes out of his throat, as against his nose and his feet: one at a time, well spaced. */
 const VOICES = new Set(['bark', 'woo', 'whine', 'grunt', 'woof', 'whimper', 'yawl', 'snore']);
 const TROT = 5.5; // m/s: faster than this and he has been running
@@ -30,11 +34,12 @@ export class Cuervo extends Dog {
     this.slept = 0; this.snored = 0; this.petted = false; this.asking = false; this.parted = -99;
     this.armed = true; this.unmet = true; this.rest3 = 0; // the band must go off before it can tempt him again; and 3 minutes between chases
     this.chaser = { place: this.place, speed: 0 };
+    this.dry = 60 + R() * 90; this.stoopTo = 0; this.dripping = 0; this.drop_ = 0; this.full = null; this.off_ = null; this.edge = null; this.on_ = null; this.tall_ = 0; this.dueCat = 25; this.shooed = false; this.tabby = null; // tabby: the cat
     this.gaze = 0; this.prey = null; this.hitX = 0; this.hitZ = 0; this.solids = []; this.used = 0;
   }
 
-  odds(pool) { return { sniff: 3, zoom: 2.6 * (1 - this.puff) ** 2, bow: 2.2 * (1 - this.puff), watch: 1.4 + this.puff, rest: 0.4 + 4 * this.puff, knock: 1.3, stretch: this.puff < 0.2 ? 0.7 : 0, drink: pool ? 1 + 2.5 * this.puff : 0 }; }
-  lasts() { return { ...super.lasts(), knock: 20, rest: 20 + R() * 30 }; }
+  odds(pool) { return { visit: this.clock > this.dueCat && this.catUp() ? 6 : 0, trough: this.clock > this.dry && this.troughNear() ? 1.2 + 4 * this.puff : 0, sniff: 3, zoom: 2.6 * (1 - this.puff) ** 2, bow: 2.2 * (1 - this.puff), watch: 1.4 + this.puff, rest: 0.4 + 4 * this.puff, knock: 1.3, stretch: this.puff < 0.2 ? 0.7 : 0, drink: pool ? 1 + 2.5 * this.puff : 0 }; }
+  lasts() { return { ...super.lasts(), knock: 20, trough: 60, visit: 60, rest: 20 + R() * 30 }; }
 
   /**
    * Hey. He comes up beside Sparky's foreleg and lays a paw on it, pats it twice, leaves it there and looks up at him.
@@ -78,6 +83,179 @@ export class Cuervo extends Dog {
     if (t > 5.2) this.t = 99;
   }
 
+  // ---------------------------------------------------------------- up on his hind legs: the stock tank by the barn, and the cat on her barrel
+  /** It is worth the walk: his horse stands within 25 m of it, and so does he. */
+  worth(wx, wz) {
+    const x = wx - origin.x, z = wz - origin.z, s = this.stride;
+    return s.speed < 0.5 && Math.hypot(s.place.x - x, s.place.z - z) < 25 && Math.hypot(this.place.x - x, this.place.z - z) < 25;
+  }
+  troughNear() { return this.worth(TROUGH.x, TROUGH.z); }
+  /** The cat is on the rim or close by it. */
+  catThere() {
+    const c = this.nature?.cat?.();
+    return !!c && Math.hypot(Math.max(0, Math.abs(c.x + origin.x - TROUGH.x) - TROUGH.hx), Math.max(0, Math.abs(c.z + origin.z - TROUGH.z) - TROUGH.hz)) < 0.45;
+  }
+  /** What the cat sits on, if he can get his paws up to her there. */
+  catUp() {
+    const c = this.tabby; if (!c?.placed || c.doing !== 'rest' || c.cat.busy) return null;
+    const q = c.perch, high = q ? q.y - this.place.y : 0;
+    return q && (q.kind === 'barrel' || q.kind === 'box') && high > 0.5 && high < 0.95 && this.worth(q.x, q.z) ? q : null;
+  }
+
+  /** Where he would stand to put his paws on it: { n: the way out from its edge, e: that spot of the edge, rim: its height over the ground }, world meters. */
+  sides(q) {
+    if (!q) { // the tank: the nearer long side; the far one only if he is already there, inside the paddock rail
+      const x = this.place.x + origin.x, z = TROUGH.z + clamp(this.place.z + origin.z - TROUGH.z, -0.6, 0.6);
+      return (x < TROUGH.x && x > -10.4 ? [-1, 1] : [1, -1]).map((k) => ({ n: [k, 0], e: [TROUGH.x + k * TROUGH.hx, z], rim: TROUGH.rim }));
+    }
+    const c = this.tabby.place, rim = q.y - this.place.y, list = [], dx = this.place.x + origin.x - q.x, dz = this.place.z + origin.z - q.z, cx = c.x + origin.x, cz = c.z + origin.z;
+    if (q.kind === 'barrel') for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; list.push({ n: [Math.sin(a), Math.cos(a)], e: [q.x + Math.sin(a) * BARREL, q.z + Math.cos(a) * BARREL], rim }); }
+    else for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) list.push({ n: [x, z], e: [x ? q.x + x * q.hx : cx, z ? q.z + z * q.hz : cz], rim });
+    const cost = (o) => Math.hypot(o.e[0] - cx, o.e[1] - cz) * 2 - (o.n[0] * dx + o.n[1] * dz) / Math.max(0.1, Math.hypot(dx, dz)); // near her, and on his side of it
+    return list.filter((o) => Math.hypot(o.e[0] - cx, o.e[1] - cz) < 0.5).sort((a, b) => cost(a) - cost(b));
+  }
+
+  /**
+   * To the tank, a look at the water, back on his haunches and up: both forepaws on the rim, his muzzle down to
+   * the water. He laps, looks up for breath, laps again, pushes off, licks his chops. His hind paws never leave their place.
+   */
+  trough(dt) { this.upOn(dt, null); }
+  /** The same to see the cat: up with both paws on the edge of what she sits on, and he smells her over. */
+  visit(dt) {
+    const c = this.tabby;
+    if (!this.part || this.part < 6 || this.part === 9) { const q = this.catUp(); if (!q || this.part && q !== this.on_) { this.dueCat = this.clock + 40; this.t = 99; return; } this.on_ = q; }
+    if (this.part > 1 && this.part < 8) c.visited(this, dt);
+    this.upOn(dt, this.on_);
+  }
+  /** A spot d out from the edge, y over the ground he stands on, s to his left. */
+  offEdge(out, d, y, s = 0) { const [nx, nz] = this.edge.n, [ex, ez] = this.edge.e; return out.set(ex - origin.x + nx * d - nz * s, this.place.y + y, ez - origin.z + nz * d + nx * s); }
+
+  upOn(dt, q) {
+    const b = this.body, p = this.place, fore = b.legs.filter((l) => l.k);
+    this.stuck = 0;
+    if (!this.part) { // which side of it: the nearest with room to stand off it
+      let ok = false;
+      for (const o of this.sides(q)) {
+        const x = o.e[0] + o.n[0] * 0.85 - origin.x, z = o.e[1] + o.n[1] * 0.85 - origin.z, x1 = o.e[0] + o.n[0] * 0.5 - origin.x, z1 = o.e[1] + o.n[1] * 0.5 - origin.z;
+        const dx = x - p.x, dz = z - p.z, far = Math.hypot(dx, dz); this.path.around(p.x, p.z, far + 3);
+        if (!this.path.open(x, z, this.half + 0.05) || q && !this.path.open(x1, z1, this.half)) continue;
+        if (far > 0.8 && this.path.clear(p.x, p.z, Math.atan2(dx, dz), far) < far - 0.5) continue; // a rail between: from here he cannot get to it
+        this.edge = o; this.goal.set(x, 0, z); ok = true; break;
+      }
+      if (!ok) { if (q) this.dueCat = this.clock + 12; else this.dry = this.clock + 30; this.t = 99; return; }
+      this.part = 1; this.since = 0; if (q) this.dueCat = this.clock + 100 + R() * 120; else this.dry = this.clock + 110 + R() * 160;
+      const tall = this.tall_ = clamp((this.edge.rim - TROUGH.rim) / 0.23, 0, 1); // the higher it is, the straighter he stands
+      Object.assign(POSES.perch, { pitch: -0.70 - 0.30 * tall, drop: -0.15 - 0.10 * tall, back: 0.14 - 0.02 * tall });
+    }
+    this.since += dt; b.wag = q ? 0.8 : 0.35; b.jolt *= Math.exp(-dt * 5);
+    const [nx, nz] = this.edge.n, rim = this.edge.rim, level = q ? rim : TROUGH.water, yaw = Math.atan2(-nx, -nz), back = BACK - 0.06 * this.tall_;
+    const out = (p.x + origin.x - this.edge.e[0]) * nx + (p.z + origin.z - this.edge.e[1]) * nz, her = q ? this.tabby.cat.headAt : null;
+    const look = her ? this.eyed.copy(her) : this.offEdge(this.eyed, -0.3, level + 0.45);
+    if (!q && this.part < 4 && this.catThere()) { this.part = 9; this.since = 0; }
+    const next = (n) => { this.part = n; this.since = 0; };
+    if (this.part === 1) { // trots over
+      const far = this.go(this.goal.x, this.goal.z, 2.8, 0.15);
+      if (far < 0.35) { this.trim(true); next(2); } else if (this.since > 14) this.t = 99;
+    } else if (this.part === 2) { // squares up, the last of it a step at a time
+      this.offEdge(tip, back, 0); const dx = tip.x - p.x, dz = tip.z - p.z, off = Math.hypot(dx, dz);
+      this.face(p.x - nx * 5, p.z - nz * 5); b.look = look;
+      if (Math.abs(this.turn) > 0.04) this.turn = Math.sign(this.turn) * Math.max(Math.abs(this.turn), 0.13);
+      if (off > 0.025) { const k = Math.min(0.55, 0.12 + off * 1.6) / off; b.shove.x += dx * k; b.shove.z += dz * k; }
+      if (off < 0.05 && Math.abs(near(yaw - b.yaw)) < 0.05 && this.still) next(3);
+      else if (this.since > 8) this.t = 99;
+    } else if (this.part === 3) { // looks at the water
+      this.face(p.x - nx * 5, p.z - nz * 5); b.look = her ? look : this.offEdge(this.eyed, -0.7, level + 0.45);
+      if (this.since > 1.1) next(4);
+    } else if (this.part === 4) { // back on his haunches
+      this.want = 'gather'; b.look = her ? look : this.offEdge(this.eyed, -0.9, level + 0.25);
+      if (this.since > 0.34 && b.pose === 'gather') {
+        for (const l of fore) { const up = this[l.s > 0 ? 'upL' : 'upR'] ??= new THREE.Vector3(), from = this[l.s > 0 ? 'fromL' : 'fromR'] ??= new THREE.Vector3(); from.copy(l.at); this.offEdge(up, q ? -0.07 : -0.1, rim - 0.015, l.s * (q ? 0.11 : SPREAD)); l.on = (l.s > 0 ? this.onL ??= new THREE.Vector3() : this.onR ??= new THREE.Vector3()).copy(from); l.pull = 1; }
+        this.first = R() < 0.5 ? 1 : -1; next(5);
+      }
+    } else if (this.part === 5) { // and up: each paw first higher than the rim, then in over it, then down onto it
+      this.want = 'perch'; b.look = her ? look : this.offEdge(this.eyed, -0.9, level + 0.25);
+      for (const l of fore) {
+        // his chest comes up first, then the paws
+        const u = clamp((this.since - 0.2 - (l.s === this.first ? 0 : 0.11)) / 0.46, 0, 1), from = l.s > 0 ? this.fromL : this.fromR, up = l.s > 0 ? this.upL : this.upR, k = soft(u, 0.2, 0.95);
+        if (!l.on) continue;
+        l.on.lerpVectors(from, up, k); l.on.y = from.y + (up.y + 0.1 - from.y) * soft(u, 0, 0.4) - 0.1 * soft(u, 0.65, 1); l.flat = soft(u, 0.55, 0.9) - FOLD * soft(u, 0, 0.25) * (1 - soft(u, 0.55, 0.9)); this.reachOut(l, REACH - 0.04 * soft(u, 0.7, 1));
+        if (u >= 1 && !l.rested) { l.rested = true; this.sound.dogStep?.(this.far, this.pan, 2.2, this.place); b.bounce.v -= 0.02; }
+      }
+      if (this.since > 1.15) { next(6); this.spell = 6.5 + R() * 4.5; this.breathAt = 2.6 + R() * 1.6; this.breathFor = 1.2 + R() * 0.8; this.next.lap = 0.2; }
+    } else if (this.part === 6 && q) { // smelling her over: her face, her side, her face again
+      this.want = 'perch';
+      const t = this.since, away = Math.hypot(her.x - b.noseAt.x, her.z - b.noseAt.z), T = this.next;
+      b.look = look; if (t % 3.4 > 2.1) { b.look.lerp(this.tabby.place, 0.7); b.look.y = p.y + rim + 0.12; }
+      this.stoopTo = clamp(this.stoopTo + clamp((b.noseAt.y - Math.max(p.y + rim + 0.13, b.look.y - 0.02)) * 5, -1, 1) * dt, 0, 1.2); // his nose at the height of what he smells
+      if ((T.lap -= dt) < 0) { T.lap = 1.3 + R() * 1.2; this.say('sniff', { level: 0.8 }); }
+      b.tilt = t > 1.2 && t < 2.4 ? 0.28 * this.first : 0; this.nosed = away;
+      if (t > this.spell || this.shooed) { if (this.shooed) this.say('whimper', { level: 0.6 }); this.shooed = false; b.tilt = 0; this.pushOff(); next(7); }
+    } else if (this.part === 6) { // drinking
+      this.want = 'perch';
+      const t = this.since, up = t > this.breathAt && t < this.breathAt + this.breathFor || t > this.spell - 0.6;
+      if (up) { this.stoopTo = 0.03; b.look = t > this.spell - 0.6 ? look : this.offEdge(this.eyed, -2, 0.9, this.first * 2.2); b.lap = 0; }
+      else {
+        b.look = this.offEdge(this.eyed, back - 3, 0.7); // eyes on his water and nobody else
+        const gap = b.noseAt.y - (p.y + level + 0.012); // nose tip just off the water: the tongue does the rest
+        this.stoopTo = clamp(this.stoopTo + clamp(gap * 7, -1.2, 1.4) * dt, 0, 2.2);
+        if (gap < 0.035) {
+          const T = this.next; T.lap -= dt; b.lap = Math.max(0, Math.sin(this.since * 2 * Math.PI * 3.2));
+          if (T.lap < 0) { T.lap = 0.31; this.sound.play('lap', { at: p, level: 0.9, rate: 0.9 + R() * 0.2 }); troughDrop(b.noseAt.x + origin.x, b.noseAt.z + origin.z, 1); this.laps = (this.laps ?? 0) + 1; if (R() < 0.35) this.dust?.drip(tip.copy(b.noseAt).setY(b.noseAt.y + 0.03), p.y + level, 0.006); }
+          this.dripping = 3.5;
+        } else b.lap = 0;
+      }
+      this.puff = Math.max(0, this.puff - dt * 0.05);
+      if (t > this.spell) { this.pushOff(); next(7); }
+    } else if (this.part === 7) { // and off again, see comeDown()
+      if (this.off_ === null && this.since > 0.75) next(8);
+    } else if (this.part === 8) { // a step back, and his tongue round his chops
+      this.face(p.x - nx * 5, p.z - nz * 5); b.look = look;
+      if (out < 0.58) { b.shove.x += nx * 0.4; b.shove.z += nz * 0.4; }
+      b.lick = !q && this.since > 0.25 && this.since < 1.6 ? Math.max(0, Math.sin((this.since - 0.25) * 9)) : 0;
+      if (this.since > 2.1) { if (!q && R() < 0.6) this.begin('shake', 1.6); else this.t = 99; }
+    } else { // the cat has it: he only looks
+      const c = this.nature?.cat?.();
+      if (c) { b.look = this.eyed.set(c.x, c.y + 0.2, c.z); this.face(c.x, c.z); }
+      b.tilt = this.since > 1 && this.since < 2.8 ? 0.3 : 0; b.wag = 0.7;
+      if (this.since > 4.5 || !c) { b.tilt = 0; this.t = 99; }
+    }
+  }
+  /** A raised paw is kept out ahead of its shoulder, so that the leg never folds back on itself, and never down into the thing it goes up on. */
+  reachOut(l, reach) {
+    const b = this.body, on = l.on, at = tip.copy(b.p[l.names[1]]).applyQuaternion(b.root.quaternion).add(b.root.position), sin = Math.sin(b.yaw), cos = Math.cos(b.yaw), { n, e, rim } = this.edge;
+    const dx = on.x - at.x, dy = on.y + l.toe.y - at.y, dz = on.z - at.z, ahead = dx * sin + dz * cos, side = dx * cos - dz * sin;
+    const need = Math.max(0.14 * soft(dy, -0.32, -0.16), Math.sqrt(Math.max(0, reach * reach - dy * dy - side * side)));
+    if (ahead >= need) return;
+    on.x += sin * (need - ahead); on.z += cos * (need - ahead);
+    const over = (on.x + origin.x - e[0]) * n[0] + (on.z + origin.z - e[1]) * n[1];
+    if (over < 0.05) on.y = Math.max(on.y, this.place.y + rim - 0.015 + 0.04 * soft(over, -0.09, -0.02));
+  }
+  /** His forepaws are to come down from wherever they are: at the end of a drink, or at once, whatever called him away. */
+  pushOff() {
+    this.body.lap = 0; this.stoopTo = 0;
+    for (const l of this.body.legs) if (l.k && l.on) { (l.s > 0 ? this.topL ??= new THREE.Vector3() : this.topR ??= new THREE.Vector3()).copy(l.on); this.off_ = 0; }
+  }
+  /** His weight goes back, the paws come out over the rim and fall. He goes nowhere else until they are on the ground. */
+  comeDown(dt) {
+    const b = this.body, t = this.off_ += dt, [nx, nz] = this.edge.n;
+    this.wish = 0; this.turn = 0; this.want = 'stand';
+    if (t < 0.5) { b.shove.x += nx * 0.55; b.shove.z += nz * 0.55; }
+    b.look = this.offEdge(this.eyed, -0.5, this.edge.rim + 0.86); // chin up, off the rim as he goes
+    let on = false;
+    for (const l of b.legs) {
+      if (!l.k || !l.on) continue;
+      const u = clamp((t - (l.s === this.first ? 0.05 : 0)) / 0.38, 0, 1), from = l.s > 0 ? this.topL : this.topR, home = l.s > 0 ? this.fromL : this.fromR, k = soft(u, 0, 0.5), fall = soft(u, 0.35, 1);
+      l.pull = 1; l.on.lerpVectors(from, home, k); l.on.y = from.y + 0.07 * Math.sin(Math.PI * clamp(u / 0.5, 0, 1)) + (home.y - from.y) * fall * fall; l.flat = 1 - soft(u, 0.3, 0.8) - FOLD * soft(u, 0.2, 0.45) * (1 - soft(u, 0.7, 1)); this.reachOut(l, REACH - 0.05 * (1 - soft(u, 0, 0.15)) - 0.06 * soft(u, 0.6, 1));
+      if (u >= 1) { l.on = null; l.pull = 0; l.flat = 0; l.rested = false; b.bounce.v -= 0.16; } else on = true;
+    }
+    if (!on) this.off_ = null;
+  }
+  /** Close up to the tank he is measured from his middle back, so that his head may be over it; his whole length again once he is clear. */
+  trim(on) {
+    if (on && !this.full) { this.full = this.sizes; this.sizes = [this.full[0], [0, this.full[1][1]]]; }
+    else if (!on && this.full) { this.sizes = this.full; this.full = null; }
+  }
+
   get busy() { return this.doing === 'chase'; }
 
   // ---------------------------------------------------------------- his voice
@@ -104,6 +282,9 @@ export class Cuervo extends Dog {
     const b = this.body, s = this.stride, p = this.place, h = this.her?.on ? this.her : s;
     this.clock += dt;
     super.update(dt);
+    b.stoop += (this.stoopTo - b.stoop) * (1 - Math.exp(-dt * 6));
+    if (this.full) { const dx = p.x + origin.x - this.edge.e[0], dz = p.z + origin.z - this.edge.e[1]; if (!UPS.has(this.doing) && dx * this.edge.n[0] + dz * this.edge.n[1] > 0.56 || Math.hypot(dx, dz) > 2) this.trim(false); }
+    if (this.dripping > 0 && this.doing !== 'rest') { this.dripping -= dt; if ((this.drop_ -= dt) < 0 && !b.lap) { this.drop_ = 0.12 + R() * 0.35; tip.copy(b.noseAt); tip.x -= Math.sin(b.yaw) * 0.04; tip.z -= Math.cos(b.yaw) * 0.04; tip.y -= 0.025; const over = Math.abs(tip.x + origin.x - TROUGH.x) < TROUGH.hx && Math.abs(tip.z + origin.z - TROUGH.z) < TROUGH.hz; this.dust?.drip(tip, over ? p.y + TROUGH.water : p.y + 0.005); } }
     const away = Math.hypot(p.x - h.place.x, p.z - h.place.z);
     // the jaw, for the voices the rest of him does not know
     if (this.voice?.name === 'whimper') b.gape = this.voice.loud(this.voice.t) * 0.25;
@@ -150,7 +331,7 @@ export class Cuervo extends Dog {
   sneezes(dt) {
     const b = this.body;
     if (this.sneezing < 0) {
-      if (this.itch <= 0) return;
+      if (this.itch <= 0 || UPS.has(this.doing)) return;
       this.itch -= dt;
       if (this.voice && VOICES.has(this.voice.name) || this.speed > 1.5 || b.nose !== null || b.pose === 'belly' || this.doing === 'chase') return;
       this.itch = 0; this.sneezing = 0;
@@ -162,14 +343,17 @@ export class Cuervo extends Dog {
     if (t > 1.4) { this.sneezing = -1; b.jolt = 0; }
   }
 
-  posture(dt) { // the last word on where he looks before his body moves: at the horses while he tells them off
+  posture(dt) { // the last word on where he looks before his body moves: at the horses while he tells them off, or getting down off the tank
     if (this.clock < this.gaze && this.herd?.horses) this.body.look = this.eyed;
+    if (this.off_ !== null) this.comeDown(dt);
     super.posture(dt);
   }
 
   begin(doing, long) {
-    const was = this.doing;
+    const was = this.doing, up = UPS.has(was) && this.body.legs.filter((l) => l.k && l.on).map((l) => [l, l.on, l.flat]);
     super.begin(doing, long);
+    this.stoopTo = 0; this.body.lap = 0; this.body.lick = 0; this.body.legs.forEach((l) => { l.flat = 0; l.rested = false; });
+    if (up && up.length) { for (const [l, on, flat] of up) { l.on = on; l.pull = 1; l.flat = flat; } if (this.off_ === null) this.pushOff(); }
     if (doing !== 'chase') { this.prey = null; if (this.herd?.chaser === this.chaser) this.herd.chaser = null; if (this.wildHerd) { this.herd = this.wildHerd; this.wildHerd = null; } }
     if ((was === 'zoom' || was === 'game' || was === 'bow') && R() < 0.3) this.itch = 4; // boxers sneeze when they play
     if (doing === 'watch') this.keen = R() < 0.75;
@@ -207,10 +391,11 @@ export class Cuervo extends Dog {
     }
     return false;
   }
-  give(boss, herding) { if (this.doing !== 'chase' && this.doing !== 'squat' && this.doing !== 'mark') super.give(boss, herding); } // nobody herds him off a chase
+  give(boss, herding) { if (this.doing !== 'chase' && this.doing !== 'squat' && this.doing !== 'mark' && !UPS.has(this.doing)) super.give(boss, herding); } // nobody herds him off a chase
   choose() {
     const p = this.place;
     if (this.puff > 0.6 && this.stride.speed < 0.5 && this.doing !== 'drink' && this.doing !== 'rest') { // hot: water, or shade
+      if (this.clock > this.dry && this.troughNear() && R() < 0.7) { this.begin('trough', this.lasts().trough); return; }
       const pool = pondsNear(p.x + origin.x, p.z + origin.z, 20)[0];
       if (pool && R() < 0.5) { this.pool = pool; this.begin('drink', this.lasts().drink); } else this.begin('rest', this.lasts().rest);
       return;

@@ -15,7 +15,7 @@ const a = V(), b = V(), c = V(), aimed = new THREE.Quaternion(), turn = new THRE
 const NECK = ['neck1', 'neck2', 'neck3', 'head'];
 
 /** The doings that nothing but her, or the horse going, should break into. */
-export const PRIVATE = new Set(['mark', 'squat', 'greet', 'nose', 'hand']);
+export const PRIVATE = new Set(['mark', 'squat', 'greet', 'nose', 'hand', 'trough', 'visit']);
 
 /** The last touch to a dog's neck and nub, after the rest of him is posed: the nose brought to a thing, puffing at it. Everything here is in his own units. */
 function touch(body, dt) {

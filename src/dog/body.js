@@ -52,6 +52,8 @@ export const POSES = {
   hike: pose({ drop: 0.006, back: 0.01, roll: 0.13, shift: -0.034, bend: 0.04, neck: -0.04, time: 0.3 }), // on three legs, leaning away from the lifted one; see hikeSide
   squat: pose({ drop: 0.075, back: -0.055, pitch: -0.24, flex: 0.38, squat: 0.25, splay: -0.20, neck: 0.05, head: 0.10, fore: [0.004, -0.045], hind: [0.038, 0.11], time: 0.55 }), // haunches low over his hocks, back arched, hind paws forward and apart
   snuffle: pose({ drop: 0.058, back: -0.01, pitch: 0.25, neck: -0.30, head: -0.05, fore: [0.016, 0.004], time: 0.35 }), // nose to the ground: elbows bent, shoulders low
+  gather: pose({ drop: 0.045, back: -0.06, pitch: -0.12, flex: 0.08, time: 0.2 }), // rocked back on his haunches, before going up
+  perch: pose({ drop: -0.15, back: 0.14, pitch: -0.70, flex: 0.04, neck: -0.10, head: -0.15, time: 0.36 }), // reared, forepaws up on something (cuervo.js holds them there)
   tuck: pose({ drop: 0.035, back: 0, pitch: -0.05, flex: 0.13, neck: -0.12, time: 0.25 }),
   stretch: pose({ drop: 0.125, back: -0.12, pitch: 0.42, flex: -0.14, neck: -0.45, head: -0.3, fore: [0.02, 0.29], hind: [0.0, -0.05], time: 0.7 }),
 };
@@ -138,7 +140,7 @@ class Leg {
     const at = (n) => body.rest[n + (s > 0 ? 'L' : 'R')], names = k ? ['scapula', 'humerus', 'radius', 'carpus', 'toesF'] : [null, 'thigh', 'shin', 'meta', 'toesH'];
     Object.assign(this, { k, s, names: names.map((n) => n && n + (s > 0 ? 'L' : 'R')), top: at(names[1]), knee: at(names[2]), ankle: at(names[3]), toe: at(names[4]) });
     this.home = V(this.toe.x, 0, this.toe.z);
-    this.at = V(); this.from = V(); this.to = V(); this.rel = V(); this.off = 0.6; this.down = true; this.p = 0; this.lift = 0; this.free = 0; this.reach = V(); this.step = null; this.pitch = 0; this.curl = 0; this.give = V(); this.pull = 0; this.paddle = 0; this.on = null; this.hike = 0; this.sweep = 0; this.limp = new Swing(1.7, 0.22); this.loose = 0; this.over = 0; this.way = 0; this.lifted = 0; this.beat = 0; this.load = 0;
+    this.at = V(); this.from = V(); this.to = V(); this.rel = V(); this.off = 0.6; this.down = true; this.p = 0; this.lift = 0; this.free = 0; this.reach = V(); this.step = null; this.pitch = 0; this.curl = 0; this.give = V(); this.pull = 0; this.paddle = 0; this.on = null; this.flat = 0; this.hike = 0; this.sweep = 0; this.limp = new Swing(1.7, 0.22); this.loose = 0; this.over = 0; this.way = 0; this.lifted = 0; this.beat = 0; this.load = 0;
     this.long = this.top.distanceTo(this.knee) + (k ? this.knee.distanceTo(this.toe) : this.knee.distanceTo(this.ankle)); // straight
   }
 }
@@ -181,7 +183,7 @@ export class Body {
     this.onPaw = null; this.wagging = 0; this.beat = 0; this.noseAt = V();
     this.eyes = { yaw: 0, pitch: 0, t: 0 };
     this.bean = 0; this.hips = new Spring(); this.wave = [0, 0, 0, 0, 0]; this.contact = { dy: 0, dp: 0, up: new Spring(), tip: new Spring(), head: 0, fall: 0 };
-    this.sky = 0; this.jolt = 0; this.stretch = 0; this.away = new Spring(); this.propped = 0; this.air = new Spring(); this.proud = 0; this.air2 = new Spring();
+    this.sky = 0; this.stoop = 0; this.jolt = 0; this.stretch = 0; this.away = new Spring(); this.propped = 0; this.air = new Spring(); this.proud = 0; this.air2 = new Spring();
     this.hikeSide = 0; this.scrape = 0; this.after = null; // nature.js: which hind leg is up, seconds into a scratching of the ground, and a last touch to neck and tail
     this.tail = bones.tail3 ? new Tail(this, coat) : null; // a nub is just wagged; a real tail is its own thing
     this.feel(coat, index);
@@ -495,7 +497,7 @@ export class Body {
   bend(l, dt) {
     const { q, p, rest, off, s: S } = this, [blade, upper, lower, foot, toes] = l.names, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), run = soft(this.speed, 1.2, 7);
     const swing = l.down || l.free ? 0 : l.air ?? 0;
-    l.curl += ((l.free ? 0.55 : swing) - l.curl) * ease(dt, 26);
+    l.curl += ((l.free ? 0.55 * (1 - l.flat) : swing) - l.curl) * ease(dt, 26); // flat: a lifted paw laid on top of something
     // the paw in his own frame
     const dx = l.at.x - this.place.x, dz = l.at.z - this.place.z, T = a1.set(dx * cos - dz * sin, l.at.y - this.place.y, dx * sin + dz * cos);
     const base = l.k ? q.chest : q.pelvis, hold = l.k ? 'chest' : 'pelvis';
@@ -572,7 +574,7 @@ export class Body {
     const loose = Math.max(this.s.air.v, l.paddle);
     const room = p[toes].y + this.place.y - this.ground(l.at.x, l.at.z) - l.toe.y; // his toes trail no lower than the ground lets them
     q2.setFromAxisAngle(X, this.level.pitch.v * flat + Math.min(l.curl * (l.k ? 0.9 : 0.75), Math.asin(clamp((room - 0.004) / (0.11 * this.k.leg), 0, 0.99))));
-    if (l.free) q[toes].copy(q[foot]).multiply(q3.setFromAxisAngle(X, 0.25));
+    if (l.free && l.flat < 0.5) q[toes].copy(q[foot]).multiply(q3.setFromAxisAngle(X, 0.25));
     else { // at the end of the push only the tips of his toes still touch
       const up = l.down ? clamp((p[toes].y - toe.y) / (0.085 * this.k.leg), 0, 0.85) : 0; l.roll = lerp(l.roll ?? 0, toe.z < top.z ? Math.asin(up) : 0, ease(dt, 60));
       q[toes].copy(q2).multiply(q3.setFromAxisAngle(X, l.roll));
@@ -691,8 +693,8 @@ export class Body {
     const keen = this.keen += ((this.look && !belly ? 1 : 0) - this.keen) * ease(dt, 6); // looking at somebody he carries his head, running for its own sake he reaches with it
     const nod = this.going ? (Math.sin(4 * PI * this.phase + 0.6) * 0.03 * soft(u, 0.3, 1) * (1 - run) + this.gather * 0.09) * (this.nodding ?? 1) : 0;
     const proud = this.air2.to(this.proud, dt, 0.35); // chest out and head high (1), or head hung (-1)
-    e1.set(S.pitch.v * 0.35 + S.neck.v + lerp(0.42, 0.27, keen) * run + down * 1.22 + nod + gp * 0.35 + this.bounce.a * 0.5 - proud * (proud > 0 ? 0.24 : 0.62) + this.jolt * 0.45, gy * 0.55, 0, 'YXZ'); q1.setFromEuler(e1); // the neck
-    e1.set(S.head.v + gp + this.level.pitch.v * 0.4 + dip * 0.62 + nod * 0.5 + proud * (proud > 0 ? 0.12 : -0.12) + this.jolt * 0.75, gy, tilt + Math.sin(this.clock * 2 * PI * 4.6 + 0.9) * this.shake * 0.62, 'YXZ'); q2.setFromEuler(e1); // the head
+    e1.set(S.pitch.v * 0.35 + S.neck.v + lerp(0.42, 0.27, keen) * run + down * 1.22 + nod + gp * 0.35 + this.bounce.a * 0.5 - proud * (proud > 0 ? 0.24 : 0.62) + this.jolt * 0.45 + this.stoop * 1.454, gy * 0.55, 0, 'YXZ'); q1.setFromEuler(e1); // the neck
+    e1.set(S.head.v + gp + this.level.pitch.v * 0.4 + dip * 0.62 + nod * 0.5 + proud * (proud > 0 ? 0.12 : -0.12) + this.jolt * 0.75 + this.stoop * 0.6, gy, tilt + Math.sin(this.clock * 2 * PI * 4.6 + 0.9) * this.shake * 0.62, 'YXZ'); q2.setFromEuler(e1); // the head
     const sky = this.air.to(this.sky, dt, 0.35); if (sky > 0.001) { q1.multiply(q3.setFromAxisAngle(X, -0.38 * sky)); q2.multiply(q3.setFromAxisAngle(X, -0.95 * sky + 0.06 * Math.sin(this.clock * 5) * sky)); } // chin to the sky
     if (belly) { q1.slerp(q3.copy(q.chest).multiply(this.b1 ??= Q().setFromEuler(new THREE.Euler(-0.30, 0.10, 0))), belly); q2.slerp(q3.copy(q.chest).multiply(this.b2 ??= Q().setFromEuler(new THREE.Euler(-0.42, 0.16, -0.10))), belly); }
     const chain = () => {

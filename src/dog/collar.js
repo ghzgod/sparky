@@ -60,7 +60,9 @@ export class Collar {
     c.copy(mid[i + 1]).sub(mid[i]); const step = c.length(); c.divideScalar(step);
     const pull = -G * c.y, grip = 0.30 * G * Math.sqrt(Math.max(0, 1 - c.y * c.y)) + 0.4, move = Math.max(0, dt) * (Math.abs(this.v) > 1e-4 ? pull - Math.sign(this.v) * grip - this.v * 6 : Math.sign(pull) * Math.max(0, Math.abs(pull) - grip));
     this.v = Math.abs(this.v) > 1e-4 && Math.sign(this.v + move) !== Math.sign(this.v) && Math.abs(pull) < grip ? 0 : clamp(this.v + move, -0.9, 0.9);
-    let next = clamp(this.at + this.v * dt / step, 0, R - 1.001);
+    // his neck laid down over an upright chest folds at its foot, and the fold pushes the strap up out of itself
+    const fold = body.pose === 'perch' ? 5 : 0; this.kept = (this.kept ?? 0) + clamp(fold - (this.kept ?? 0), -dt * 6, dt * 9);
+    let next = clamp(this.at + this.v * dt / step, Math.min(this.kept, Math.max(this.at, 3) + dt * 6, R - 1.001), R - 1.001);
     const tight = (x) => { const k = Math.min(R - 2, Math.floor(x)); return lerp(girth[k], girth[k + 1], x - k) > this.long - 0.004; };
     if (tight(next)) { this.v = 0; const low = girth.indexOf(Math.min(...girth)); next = this.at; for (let k = 0; k < 24 && tight(next); k++) next += Math.sign(low - next) * 0.12; }
     this.at = next; i = Math.min(R - 2, Math.floor(this.at)); f = this.at - i;
