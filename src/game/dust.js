@@ -43,6 +43,8 @@ export class Dust {
   splash(at, level, speed, ahead) { this.spray.burst(at, level, speed, ahead); }
   /** One drop let fall, gone at height `level`. */
   drip(at, level, r) { this.spray.drip(at, level, r); }
+  /** One drop thrown from a spot at so much, m/s. */
+  fling(at, way, level, r) { this.spray.fling(at, way, level, r); }
 
   update(dt) {
     this.spray.update(dt);
@@ -88,6 +90,11 @@ class Spray {
   drip(at, level, r = 0.0045) {
     const d = this.all[this.next = (this.next + 1) % DROPS];
     Object.assign(d, { on: true, level, x: at.x, y: at.y, z: at.z, vx: 0, vy: -0.1, vz: 0, r });
+  }
+
+  fling(at, way, level, r) {
+    const d = this.all[this.next = (this.next + 1) % DROPS];
+    Object.assign(d, { on: true, level, x: at.x, y: at.y, z: at.z, vx: way.x, vy: way.y, vz: way.z, r });
   }
 
   burst(at, level, speed, ahead) {

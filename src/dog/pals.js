@@ -116,9 +116,9 @@ export class Pals {
 
 // ------------------------------------------------------------------ the dare
 /** A foreleg taken over: its sole goes to (x, y, z), scene meters, wherever he is. */
-function lay(l, x, y, z) { (l.spot ??= V()).set(x, y, z); l.on = l.spot; l.pull = 1; }
+export function lay(l, x, y, z) { (l.spot ??= V()).set(x, y, z); l.on = l.spot; l.pull = 1; }
 /** And given back, standing just where the paw now is. */
-function plant(d, l) {
+export function plant(d, l) {
   const body = d.body;
   body.pawUp = 0; l.pull = 0; l.on = null; l.free = 0; l.down = true; l.step = null; l.lift = 0; l.air = 0; l.at.y = body.ground(l.at.x, l.at.z);
   d.paw(l.k ? { at: a.copy(l.at).multiplyScalar(d.body.size) } : l, 1.2);
@@ -140,7 +140,7 @@ function held_off(l, q, up, floor) {
   l.spot.x += q.out.x * k; l.spot.z += q.out.z * k;
 }
 /** Where the paw and his shoulder are as it sets off. */
-function sets(d, l, at) { (l.was0 ??= V()).copy(at); (l.from0 ??= V()).setFromMatrixPosition(d.body.bones[l.names[1]].matrixWorld); }
+export function sets(d, l, at) { (l.was0 ??= V()).copy(at); (l.from0 ??= V()).setFromMatrixPosition(d.body.bones[l.names[1]].matrixWorld); }
 /** Where a paw would stand under him now, scene meters. */
 function under(d, l, out) { const body = d.body; body.units(1 / body.size); body.home(l, out); body.units(body.size); return out.multiplyScalar(body.size); }
 

@@ -1,6 +1,7 @@
 /** Long hair: locks grown along the body by tools/pet_hair.py. Each is a ribbon turned to the eye and split into strands, and it hangs, blows and lags behind him. */
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, float, floor, fract, hash, max, mix, normalLocal, normalize, positionLocal, positionViewDirection, positionWorld, normalWorld, dot, smoothstep, tangentLocal, texture, uniform, uv, varying, vec2, vec3 } from 'three/tsl';
+import { Fn, attribute, float, floor, fract, hash, max, mix, normalLocal, normalize, positionGeometry, positionLocal, positionViewDirection, positionWorld, normalWorld, dot, smoothstep, tangentLocal, texture, uniform, uv, varying, vec2, vec3 } from 'three/tsl';
+import { drench } from './look.js';
 import { StrandMaterial, eyeAt, facing, hairGloss, hairShift, hairThin, modelNormalMatrixView, pixelAt } from '../horse/materials.js';
 
 /** The first `count` locks of the file as one skinned mesh's geometry. bones: the names in the skeleton's order. */
@@ -65,7 +66,7 @@ export function makeSilk(maps, { tint = (c) => c, width = 0.0064, strands = 11, 
     hairShift.assign(one.sub(0.5).mul(0.22)); hairGloss.assign(one.mul(0.28).add(0.22)); hairThin.assign(T.mul(0.8));
     const c = tint(texture(maps.color, uv()).rgb).toVar();
     const pale = smoothstep(0.10, 0.45, dot(c, vec3(0.33))), deep = smoothstep(0, 0.5, T).oneMinus().mul(mix(float(0.42), float(0.16), pale)).oneMinus(); // white hair lets the light down to its roots
-    return c.mul(deep).mul(mix(float(1), one.mul(0.30).add(0.85), fine)).mul(R.mul(0.20).add(0.90));
+    return drench(c, maps.soak, positionGeometry.y, one.sub(0.5).mul(0.04)).mul(deep).mul(mix(float(1), one.mul(0.30).add(0.85), fine)).mul(R.mul(0.20).add(0.90));
   })();
   m.aoNode = aux.r.mul(smoothstep(0, 0.6, T).mul(0.35).add(0.65));
   m.sway = sway;

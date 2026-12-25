@@ -1,5 +1,6 @@
 /** Fetches an animal and puts it together: bones by name, coat, fur, eyes, collar, and the light skin that hands and rays touch. */
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { coatHairGeometry } from '../horse/strands.js';
@@ -60,11 +61,11 @@ async function loadNeck(name) {
  * tag: a tag at the throat of one whose hair hides the strap, see Tag.
  * scale: how big it is shown. Then root is a group that shrinks it, and rig the model inside, where the body moves it.
  */
-export async function loadPet(name, { shells = 4, hairs = 0, light = false, coat: look = COAT, hair = SHORT, tags, neck, silk, tag, locks = 0, scale = 1 } = {}) {
+export async function loadPet(name, { shells = 4, hairs = 0, light = false, coat: look = COAT, hair = SHORT, tags, neck, silk, tag, locks = 0, scale = 1, wets = true } = {}) {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   const [gltf, color, aux, lists, strap, grown] = await Promise.all([loader.loadAsync(`${BASE}models/${name}.glb`), map(light ? `${name}_half` : name, true), map(light ? `${name}_aux_half` : `${name}_aux`, false), fetch(at(`models/${name}.bin`)).then((r) => r.arrayBuffer()).then((b) => new Uint32Array(b)), neck ? loadNeck(name) : null, silk && locks ? fetch(at(`models/${name}_hair.bin`)).then((r) => r.arrayBuffer()) : null]);
-  const thin = lists.slice(1, 1 + lists[0]), index = lists.slice(1 + lists[0]), rig = gltf.scene, bones = {}, meshes = {}, maps = { color, aux };
+  const thin = lists.slice(1, 1 + lists[0]), index = lists.slice(1 + lists[0]), rig = gltf.scene, bones = {}, meshes = {}, soak = wets ? uniform(new THREE.Vector2(0, 0)) : null, maps = { color, aux, soak };
   let info = null;
   rig.traverse((o) => { if (o.isBone) bones[o.name] = o; if (o.isSkinnedMesh) meshes[o.material.name] = o; if (o.userData.eyes) info = o.userData; });
   rig.updateMatrixWorld(true);
@@ -95,7 +96,7 @@ export async function loadPet(name, { shells = 4, hairs = 0, light = false, coat
   if (collar) { rig.add(collar.group); meshes.collar = collar.band; }
   let root = rig;
   if (scale !== 1) { root = new THREE.Group(); root.scale.setScalar(scale); root.add(rig); }
-  return { root, rig, bones, meshes, coat, fur, eyes, index, collar, tongue, sway, scale, name };
+  return { root, rig, bones, meshes, coat, fur, eyes, index, collar, tongue, sway, scale, name, soak };
 }
 
 export const loadCuervo = (how = {}) => loadPet('cuervo', { coat: CUERVO_COAT, hair: CUERVO_HAIR, neck: { long: 0.652, wide: 0.0125, thick: 0.0046, color: [0.012, 0.150, 0.082] }, tags: cuervoTags, ...how });

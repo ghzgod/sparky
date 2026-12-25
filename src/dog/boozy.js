@@ -35,7 +35,7 @@ export class Boozy extends Dog {
 
   odds(pool) {
     const pal = this.pal, up = pal?.body.pose === 'stand';
-    return { follow: 6, sniff: 1.2, watch: 1, beg: 0.9, zoom: 0.8 * (1 - this.puff) ** 2, bow: 0.8 * (1 - this.puff), rest: 0.2 + 2.5 * this.puff, stretch: this.puff < 0.2 ? 0.4 : 0, drink: pool ? 1 + 2 * this.puff : 0, lord: pal ? 2.2 : 0, nip: up ? 1.1 : 0, tussle: this.cat?.fair && Math.hypot(this.cat.place.x - this.place.x, this.cat.place.z - this.place.z) < 9 ? 3.5 : 0 };
+    return { follow: 6, sniff: 1.2, watch: 1, beg: 0.9, zoom: 0.8 * (1 - this.puff) ** 2, bow: 0.8 * (1 - this.puff), rest: 0.2 + 2.5 * this.puff, stretch: this.puff < 0.2 ? 0.4 : 0, drink: pool ? 0.2 + 4 * (this.wet?.thirst ?? 0.3) + this.puff : 0, lord: pal ? 2.2 : 0, nip: up ? 1.1 : 0, tussle: this.cat?.fair && Math.hypot(this.cat.place.x - this.place.x, this.cat.place.z - this.place.z) < 9 ? 3.5 : 0 };
   }
   lasts() { return { ...super.lasts(), follow: 8 + R() * 10, beg: 5, lord: 12, nip: 9, tussle: 30 }; }
   roam() { this.side = R() < 0.8 ? this.side : -this.side; this.begin('follow', 8 + R() * 9); }

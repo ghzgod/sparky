@@ -392,7 +392,10 @@ export class Cuervo extends Dog {
     return false;
   }
   give(boss, herding) { if (this.doing !== 'chase' && this.doing !== 'squat' && this.doing !== 'mark' && !UPS.has(this.doing)) super.give(boss, herding); } // nobody herds him off a chase
+  /** The stock tank, when it is near: he can reach that. */
+  tank() { if (this.clock < this.dry || !this.troughNear() || R() < 0.3) return false; this.begin('trough', this.lasts().trough); return true; }
   choose() {
+    if (this.wet?.choose()) return;
     const p = this.place;
     if (this.puff > 0.6 && this.stride.speed < 0.5 && this.doing !== 'drink' && this.doing !== 'rest') { // hot: water, or shade
       if (this.clock > this.dry && this.troughNear() && R() < 0.7) { this.begin('trough', this.lasts().trough); return; }

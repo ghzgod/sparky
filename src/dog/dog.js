@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { origin, onShift, share } from '../world/space.js';
-import { bare, damp, pondsNear, water, edge } from '../world/height.js';
+import { bare, damp, pondsNear, water } from '../world/height.js';
 import { Path } from '../game/path.js';
 import { Body, POSES } from './body.js';
 import { Regard } from './regard.js';
@@ -80,7 +80,8 @@ export class Dog {
     const { x, z } = leg.at, wx = x + origin.x, wz = z + origin.z, wet = water(wx, wz);
     if (wet > 0.01) { this.pools.drop(x, z, clamp(0.12 + speed * 0.1, 0, 0.7)); if (speed > 1.5) this.dust.splash(leg.at, leg.at.y + wet, speed * 0.45, { x: Math.sin(this.body.yaw), z: Math.cos(this.body.yaw) }); }
     else if (speed > 5 && damp(wx, wz) < 0.05 && bare(wx, wz) > 0.5) this.dust.kick(leg.at, speed * 0.3, 1, { x: Math.sin(this.body.yaw), z: Math.cos(this.body.yaw) });
-    if (speed > 0.4) this.sound.dogStep?.(this.far, this.pan, speed, this.place);
+    if (wet > 0.01 && this.sound.paddle) this.sound.paddle(clamp(speed * 0.1, 0.05, 0.9), this.place);
+    else if (speed > 0.4) this.sound.dogStep?.(this.far, this.pan, speed, this.place);
   }
 
   // ---------------------------------------------------------------- calling and rubbing
@@ -146,6 +147,7 @@ export class Dog {
       want = Math.min(want, Math.sqrt(2 * 6.5 * Math.max(0, ahead - 0.45)) + 0.25, Math.abs(off) > 0.5 ? Math.max(0.5, want * (1 - Math.min(0.88, (Math.abs(off) - 0.5) * 0.62)), Math.min(u * 0.86, 5)) : want);
       if (Math.abs(off) > 1.9 && u < 1.5) want = 0.25;
       this.stuck = want < 0.4 && Math.abs(off) < 0.6 ? (this.stuck ?? 0) + dt : 0;
+      if (this.wet) want *= this.wet.drag;
     } else if (free && Math.abs(this.turn) > 0.12) w = clamp(this.turn * 3.2, -2.6, 2.6);
     const push = want > u ? 6.5 * (1 - 0.45 * soft(u, 5, 13)) : 9;
     this.speed = clamp(want, u - push * dt, u + push * dt);
@@ -190,7 +192,7 @@ export class Dog {
 
   /** Down and up again the way a dog does it: never from his back straight to his feet. */
   posture(dt) {
-    const b = this.body, line = ['stand', 'sit', 'lie', 'belly'], want = this.roused > 0 ? 'stand' : this.want;
+    const b = this.body, line = ['stand', 'sit', 'lie', 'belly'], want = this.roused > 0 || this.wet && !this.wet.allows(this.want) ? 'stand' : this.want;
     this.held += dt; this.roused = Math.max(0, (this.roused ?? 0) - dt);
     let i = line.indexOf(b.pose), j = line.indexOf(want);
     if (i < 0 || j < 0) { if (b.pose !== want && (want === 'tuck' || want === 'snuffle' || b.pose === 'snuffle' || b.stepping < 0.3)) { b.pose = want; this.held = 0; } return; }
@@ -202,6 +204,7 @@ export class Dog {
 
   /** What next? He leans to play when he is fresh and to lying down when he is not. */
   choose() {
+    if (this.wet?.choose()) return; // standing in it, or dry in the throat (wet.js)
     const s = this.stride, p = this.place, still = s.speed < 0.5;
     if (!still) return this.roam();
     const pool = this.last !== 'drink' && pondsNear(p.x + origin.x, p.z + origin.z, 34)[0];
@@ -216,7 +219,7 @@ export class Dog {
   /** While the horse goes. */
   roam() { const r = R(); this.side = R() < 0.72 ? this.side : -this.side; return r < 0.60 ? this.begin('follow', 7 + R() * 9) : r < 0.80 && this.puff < 0.6 ? this.begin('scout', 9) : this.begin('sniff', 3.5); }
   /** How much he fancies each thing now; pool: water near enough, or none. */
-  odds(pool) { return { sniff: 3, zoom: 2.6 * (1 - this.puff) ** 2, bow: 2.2 * (1 - this.puff), watch: 1.4 + this.puff, rest: 0.4 + 4 * this.puff, stretch: this.puff < 0.2 ? 0.7 : 0, drink: pool ? 1 + 2.5 * this.puff : 0 }; }
+  odds(pool) { return { sniff: 3, zoom: 2.6 * (1 - this.puff) ** 2, bow: 2.2 * (1 - this.puff), watch: 1.4 + this.puff, rest: 0.4 + 4 * this.puff, stretch: this.puff < 0.2 ? 0.7 : 0, drink: pool ? 0.2 + 4 * (this.wet?.thirst ?? 0.3) + this.puff : 0 }; }
   /** And how long each lasts, s. */
   lasts() { return { sniff: 8 + R() * 8, zoom: 5.5 + R() * 4, bow: 5.5, watch: 7 + R() * 7, rest: 14 + R() * 14, shake: 1.6, stretch: 2.6, drink: 26 }; }
 
@@ -234,9 +237,10 @@ export class Dog {
     b.look = null; b.wag = 0.25; b.wiggle = lerp(b.wiggle, 0, ease(dt, 5)); b.hark = 0; b.excite = lerp(b.excite, soft(this.speed, 1, 7), ease(dt, 1));
     if (this.called && !(this.here || this.t < 40)) this.free();
     if (!this.called && !this.busy && (this.t > this.long || this.stuck > 1.6)) this.choose();
-    if (!this.called && !this.busy && s.speed > 0.9 && !['follow', 'scout', 'sniff'].includes(this.doing) && this.t > 0.8) this.begin('follow', 8);
+    if (!this.called && !this.busy && s.speed > 0.9 && !['follow', 'scout', 'sniff'].includes(this.doing) && !(this.doing === 'drink' && this.wet?.thirst > 0.35) && this.t > 0.8) this.begin('follow', 8);
     if (!this.called && !this.busy && away > 24 && this.doing !== 'follow' && this.doing !== 'scout') this.begin('follow', 7);
     this[this.doing](dt, away);
+    this.wet?.update(dt);
     this.regard?.update(dt);
     this.posture(dt);
     this.steer(dt);
@@ -335,19 +339,6 @@ export class Dog {
     b.shake = Math.sin(Math.PI * clamp((this.t - 0.1) / 1.3, 0, 1)) ** 0.6;
   }
   stretch() { this.want = this.t < 1.8 ? 'stretch' : 'stand'; if (!this.part && this.t > 1.1) { this.part = 1; this.utter('whine', { level: 0.5 }); } this.body.lick = 0; }
-  drink(dt) {
-    const p = this.place, b = this.body, q = this.pool; if (!q) { this.t = 99; return; }
-    if (!this.part) { const a = Math.atan2(p.x + origin.x - q.x, p.z + origin.z - q.z), [ex, ez] = edge(q, a, 1.02); this.goal.set(ex - origin.x, 0, ez - origin.z); this.part = 1; this.sips = 0; }
-    const first = !this.boss && Dog.all.find((o) => o.boss && o.doing === 'drink' && o.part === 2); if (first) { this.give(first); return; } // not before he has had his
-    if (this.part === 1) { if (this.go(this.goal.x, this.goal.z, 3.5, 0.3 * this.reach) < 0.45 * this.reach && this.reach < 0.9) { const x = q.x - origin.x - this.goal.x, z = q.z - origin.z - this.goal.z, l = Math.hypot(x, z) || 1; this.goal.x += x / l * dt * 0.6; this.goal.z += z / l * dt * 0.6; } // a short dog has to step nearer
-      const sin = Math.sin(b.yaw), cos = Math.cos(b.yaw); if (deep(p.x + sin * 0.55 * this.reach, p.z + cos * 0.55 * this.reach) > 0.015 * this.reach * this.reach) { this.part = 2; this.t = 0; this.long = 8.5; } else if (this.t > 14) this.t = 99; }
-    if (this.part === 2) {
-      this.want = this.t < this.long - 1 ? 'drink' : 'stand'; b.nose = this.t < this.long - 1 ? q.y - p.y + 0.012 : null;
-      if (b.nose !== null && b.noseAt.y < q.y + 0.05) { const T = this.next; T.lap -= dt; b.lap = Math.max(0, Math.sin(this.t * 2 * Math.PI * 3.4)); if (T.lap < 0) { T.lap = 0.59; this.say('lap', { level: 0.8 }); this.pools.drop(b.noseAt.x, b.noseAt.z, 0.13); } } else b.lap = 0;
-      this.puff = Math.max(0, this.puff - dt * 0.05);
-      if (this.t > this.long - 0.1) this.begin('shake', 1.5);
-    }
-  }
 
   // ---------------------------------------------------------------- a whistle
   come(dt) {

@@ -526,6 +526,8 @@ function litter(straw, count, pick) {
 /** The stock tank, world meters: middle, half width to the middle of the rim tube on its long sides, top of the rim, the water. */
 export const TROUGH = { x: -8.4, z: 4.2, hx: 0.541, hz: 1.141, rim: 0.643, water: 0.598 };
 const rings = [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, -99, 0)), RINGS = uniformArray(rings, 'vec4'); let ring_ = 0;
+/** The dogs' pan against the front of the barn: middle, half its width, the rim, the water. */
+export const PAN = { x: -5.2, z: 0.33, r: 0.2, rim: 0.115, water: 0.088 };
 /** A ring spreading over its water from a spot, world meters. */
 export function troughDrop(x, z, strength = 1) { rings[ring_ = (ring_ + 1) % 4].set(x, z, share.time.value, strength); }
 function yard(wood, iron, straw, water, blockers, quality, fences, rails) {
@@ -556,6 +558,17 @@ function yard(wood, iron, straw, water, blockers, quality, fences, rails) {
   const ws = surface.map((p) => water.vert(p, V(0, 1, 0), p.x, p.z, [1, 1, 1], [0, 0, 0, 0], 1));
   for (let k = 1; k < ws.length; k++) water.i.push(mid, ws[k], ws[k - 1]);
   blockers.push({ x: tx, z: tz, hx: 0.57, hz: 0.86, tall: 0.65 }, { x: tx, z: tz, hx: 0.40, hz: 1.17, tall: 0.65 }); // its corners are round
+
+  // the dogs' own: a low steel pan
+  {
+    const { x, z, r, rim } = PAN, at = (h, q, n = 24) => Array.from({ length: n + 1 }, (_, k) => V(x + Math.cos(k / n * 2 * Math.PI) * q, h, z + Math.sin(k / n * 2 * Math.PI) * q)), steel = [1.15, 1.2, 1.25];
+    tube(iron, [V(x, 0.004, z), V(x, rim, z)], (t) => r - 0.03 + t * 0.03, 24, { tint: steel });
+    tube(iron, [V(x, rim, z), V(x, 0.02, z)], (t) => r - 0.006 - t * 0.03, 24, { tint: steel.map((k) => k * 0.6) });
+    tube(iron, at(rim, r - 0.002), 0.006, 5, { tint: steel });
+    const top = at(PAN.water, r - 0.012).map((p) => water.vert(p, V(0, 1, 0), p.x, p.z, [1, 1, 1], [0, 0, 0, 0], 1)), mid = water.vert(V(x, PAN.water, z), V(0, 1, 0), x, z, [1, 1, 1], [0, 0, 0, 0], 1);
+    for (let k = 1; k < top.length; k++) water.i.push(mid, top[k], top[k - 1]);
+    blockers.push({ x, z, hx: r, hz: r, round: r, tall: rim, lip: 0.02 });
+  }
 
   // stacked bales by the front corner
   const fz = quality === 'low' ? 40 : 110;

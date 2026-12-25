@@ -16,7 +16,14 @@ class Coat extends StrandMaterial { setupLightingModel() { return new CoatLight(
 /** His photographs, read against how he looks in this evening light: a golden fawn, and a mask of charcoal that still shows its hair. */
 const own = (c) => c.mul(vec3(0.95, 1.18, 1.32)).add(vec3(0.012, 0.013, 0.016));
 
-/** maps: { color, aux }, aux = shade in the folds, hair pattern, hair length (0 is bare skin).
+/** Wet hair lies together and swallows the light: dark up to the line the water came to, a little ragged there. soak: (that height as he was modeled, how wet). */
+export const drench = (c, soak, up, ragged) => {
+  if (!soak) return c;
+  const w = smoothstep(0.025, -0.02, up.sub(soak.x).add(ragged)).mul(soak.y);
+  return c.mul(mix(float(1), mix(float(0.36), float(0.27), smoothstep(0.12, 0.5, dot(c, vec3(0.333)))), w));
+};
+
+/** maps: { color, aux, soak }, aux = shade in the folds, hair pattern, hair length (0 is bare skin).
  *  long: how long the fur on the shells is. tint: how the painted color is read. tip: where the wet nose begins, from to, along z. */
 export function makeCoat(maps, { shell = 0, shells = 1, long = 0.0052, tint = own, tip = [0.45, 0.47], sheen = 0 } = {}) {
   const m = new Coat(0.16, 0.05, 0.16), flow = attribute('_flow', 'vec3'), aux = texture(maps.aux, uv()), p = positionGeometry, k = float(shell / shells);
@@ -34,7 +41,7 @@ export function makeCoat(maps, { shell = 0, shells = 1, long = 0.0052, tint = ow
       const pebble = mx_worley_noise_float(p.mul(430));
       c.mulAssign(mix(float(1), smoothstep(0.85, 0.2, pebble).mul(0.9).add(0.5), bare.mul(near).mul(nose)));
     }
-    return c;
+    return drench(c, maps.soak, p.y, strand.mul(0.05));
   })();
   m.aoNode = aux.r;
   if (shell) {
@@ -59,7 +66,7 @@ export function makeHairs(maps, { tint = own, size = 1, sheen = 0 } = {}) {
   m.colorNode = Fn(() => {
     hairShift.assign(r.sub(0.5).mul(0.4)); hairGloss.assign(aux.r.mul(0.5)); hairThin.assign(0.5);
     const c = tint(texture(maps.color, uv()).rgb).toVar();
-    return c.mul(varying(t).mul(0.24).add(0.84)).mul(mix(r.mul(0.46).add(0.78), r.mul(0.14).add(0.95), smoothstep(0.35, 0.75, c.g)));
+    return drench(c, maps.soak, positionGeometry.y, r.sub(0.5).mul(0.03)).mul(varying(t).mul(0.24).add(0.84)).mul(mix(r.mul(0.46).add(0.78), r.mul(0.14).add(0.95), smoothstep(0.35, 0.75, c.g)));
   })();
   m.aoNode = aux.r;
   return m;

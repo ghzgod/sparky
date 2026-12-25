@@ -485,6 +485,14 @@ export class Sound {
     this.counts.hoof++;
   }
 
+  /** A paw put down in water: the lightest takes, small and quick. */
+  paddle(hard = 0.3, at = null) {
+    const list = this.index?.sprite.splash; if (!list || !this._live()) return;
+    const now = this.ctx.currentTime; if (now < (this._padAt ?? 0)) return;
+    this._padAt = now + 0.05;
+    this._fall(list[Math.min(list.length - 1, Math.floor(Math.random() * 2 + hard * 2))], (0.12 + 0.3 * clamp(hard, 0, 1)) * between(0.85, 1.15), between(1.25, 1.5) - 0.2 * hard, 0, this.hoofBus, now, at);
+  }
+
   /** The splash takes run from light to heavy, so how hard and deep he steps picks along them. */
   _wade(hard, speed, fore, pan, deep, at) {
     const list = this.index.sprite.splash, now = this.ctx.currentTime, pace = clamp(speed / 8, 0, 1);

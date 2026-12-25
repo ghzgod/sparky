@@ -50,7 +50,7 @@ function touch(body, dt) {
 }
 
 /** How far ahead of his middle his nose is just now. */
-const ahead = (d) => (d.body.noseAt.x - d.place.x) * Math.sin(d.body.yaw) + (d.body.noseAt.z - d.place.z) * Math.cos(d.body.yaw);
+export const ahead = (d) => (d.body.noseAt.x - d.place.x) * Math.sin(d.body.yaw) + (d.body.noseAt.z - d.place.z) * Math.cos(d.body.yaw);
 
 export class Nature {
   /** posts(): the fence posts, world meters. her: the person, when on foot. */
@@ -163,7 +163,7 @@ export class Nature {
 }
 
 /** By small steps to (x, z), facing yaw: for the last half meter, where running at a place would not do. Returns how far off. */
-function place(d, x, z, yaw, rate = 1.3, top = 0.45) {
+export function place(d, x, z, yaw, rate = 1.3, top = 0.45) {
   const p = d.place, dx = x - p.x, dz = z - p.z, far = Math.hypot(dx, dz);
   d.wish = 0; d.turn = yaw === null ? 0 : near(yaw - d.body.yaw) * rate;
   if (far > 0.02) { const k = Math.min(top, far * 2.2) / far; d.body.shove.x += dx * k; d.body.shove.z += dz * k; }

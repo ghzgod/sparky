@@ -26,7 +26,7 @@ export class Path {
     this.close.length = 0;
     if (Math.hypot(x + origin.x, z + origin.z) < long + 150) for (const b of this.boxes) {
       const bx = b.x - origin.x, bz = b.z - origin.z;
-      if (b.round) { if (Math.hypot(bx - x, bz - z) < r + b.round + 2) this.trunks.push({ x: bx, z: bz, r: b.round, bark: b.round, tall: b.tall }); continue; } // a barrel is round, whichever side he comes from
+      if (b.round) { if (Math.hypot(bx - x, bz - z) < r + b.round + 2) this.trunks.push({ x: bx, z: bz, r: b.round, bark: b.round, tall: b.tall, lip: b.lip }); continue; } // a barrel is round, whichever side he comes from
       if (Math.abs(bx - x) < long + b.hx + 3 && Math.abs(bz - z) < long + b.hz + 3) this.close.push({ x: bx, z: bz, hx: b.hx, hz: b.hz, rail: b.rail, tall: b.tall, box: b });
     }
   }
@@ -201,7 +201,7 @@ export class Path {
         deep = 0;
         const meet = (dx, dz, d, r) => { if (d >= r) return; const l = r - d; deep = Math.max(deep, l); if (d < 1e-5) return; x += dx / d * l; z += dz / d * l; if (far > 1e-5) stop = Math.max(stop, -(dx * tx + dz * tz) / d / far); };
         for (const [a, r] of sizes) {
-          for (const t of this.trunks) { const dx = x + sx * a - t.x, dz = z + sz * a - t.z; meet(dx, dz, Math.hypot(dx, dz), t.r + r); }
+          for (const t of this.trunks) { const dx = x + sx * a - t.x, dz = z + sz * a - t.z; meet(dx, dz, Math.hypot(dx, dz), (t.lip ?? t.r) + r); } // lip: so low that a dog's body goes over it
           for (const b of this.close) {
             if (b.rail && (b.rail.down || this.reckless)) continue;
             const px = x + sx * a - b.x, pz = z + sz * a - b.z, ex = b.hx - Math.abs(px), ez = b.hz - Math.abs(pz);

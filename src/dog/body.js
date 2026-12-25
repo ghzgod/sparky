@@ -176,7 +176,7 @@ export class Body {
     this.lean = new Spring(); this.arc = new Spring(); this.gather = 0;
     this.gaze = { yaw: new Spring(), pitch: new Spring(), tilt: new Spring(), neck: new Spring() };
     this.look = null; this.keen = 0; this.heading = 0; this.across = 0; this.pivot = 0; this.stepping = 0; // look: a scene point; heading: how far off to the side he means to go
-    this.tilt = 0; this.nose = null; // nose: height above the ground he wants it at, or null
+    this.tilt = 0; this.wade = 0; this.nose = null; // nose: height above the ground he wants it at, or null
     this.dip = 0; this.wag = 0; this.wiggle = 0; this.excite = 0; this.breath = 0; this.mouth = new Spring(); this.gape = 0; this.pant = 0; this.shake = 0; this.kick = 0; this.box = 0; this.hop = 0; this.squint = 0; this.lick = 0; this.lap = 0; this.grip = 0; // grip: his teeth are shut on something
     this.puts = 0; this.loose = false; // loose: a Doll has him, and the ground is its business
     this.clock = Math.random() * 9; this.blink = 2; this.shut = 0;
@@ -399,6 +399,7 @@ export class Body {
 
   /** A paw swung forward at a run. He carries it, so its way is drawn from where he is: it leaves with the ground, is caught up, and meets the ground already moving back with it. */
   swing(l, w, long, half, high) {
+    high = this.stepOver(high);
     const u = this.speed, r = this.spin, y = this.across, s = Math.sin(this.yaw), c = Math.cos(this.yaw), e = w * w * (3 - 2 * w), tau = Math.min(0.028, 0.085 * this.k.leg / Math.max(this.stepping, 0.1), long * 0.2);
     this.home(l, l.to); this.local(l.to, a1); // where that paw belongs, half a stance before
     const zz = a1.z + u * half, tx = a1.x + r * half * zz + y * half, tz = zz - r * half * a1.x, o = tau * (1 - Math.exp(-w * long / tau)) * (1 - e), i = -tau * (1 - Math.exp(-(1 - w) * long / tau)) * e;
@@ -408,7 +409,11 @@ export class Body {
     l.to.copy(l.at); l.air = Math.sin(PI * Math.min(1, w * 1.02));
   }
 
+  /** In water his feet come up out of it, as far as he can lift them. */
+  stepOver(high) { return this.wade > 0.02 ? Math.max(high, Math.min(this.wade + 0.025, 0.19 * this.k.leg)) : high; }
+
   fly(l, w, high) {
+    high = this.stepOver(high);
     const e = w * w * w * (10 - 15 * w + 6 * w * w);
     l.lift = high * Math.sin(PI * Math.pow(w, 0.8)) ** 1.15;
     l.at.lerpVectors(l.from, l.to, e); l.at.y = lerp(l.from.y, l.to.y, e) + Math.max(0, l.lift);

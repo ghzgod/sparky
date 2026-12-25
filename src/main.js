@@ -36,6 +36,7 @@ import { Cuervo } from './dog/cuervo.js';
 import { Play } from './dog/play.js';
 import { Nature } from './dog/nature.js';
 import { Pals } from './dog/pals.js';
+import { Wet } from './dog/wet.js';
 import { pawMarks } from './horse/materials.js';
 import { Leavings } from './world/leavings.js';
 import { Down } from './physics/down.js';
@@ -160,7 +161,7 @@ dog.beast = sparky.skin; // what he lays his paw on
 /** Fetched once the game is going, so the start is no slower; her shaders are made before she is in the scene, so nothing stutters. */
 let seen = null; // whose eyes there are to look into
 async function comeMommy() {
-  const pet = await loadPet('mommy', { ...DOG, hairs: DOG.hairs * 0.5, scale: 0.55, coat: CAT_COAT, hair: CAT_HAIR });
+  const pet = await loadPet('mommy', { ...DOG, hairs: DOG.hairs * 0.5, scale: 0.55, wets: false, coat: CAT_COAT, hair: CAT_HAIR });
   for (const m of [whiskers(pet), pet.meshes.hairs, ...pet.fur]) m.layers.set(UNSEEN);
   const off = tier === 'low' ? null : new THREE.RenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType }), was = renderer.getRenderTarget(); // as the lens draws the scene
   if (off) renderer.setRenderTarget(off);
@@ -189,6 +190,7 @@ const nature = new Nature({ dogs: [dog, boozy], stride, her: walker, habits, lea
 nature.cat = () => mommy?.place; // nobody lifts a leg beside her
 nature.meddled = () => will.on && !['graze', 'rest', 'drink'].includes(will.doing) || brushingHim();
 // play and affection: the lick, the dare, the paws on his side. A player's hands on him always come first
+for (const d of dogs) d.wet = new Wet(d);
 const pals = new Pals({ nature, stride, habits, will, skin: brush.skin, marks: pawMarks, clear: (x, z, h, far) => { path.around(x, z, 16, 24); return path.clear(x, z, h, far); },
   free: () => walker.on || will.on, // in the saddle she says where he goes
   taken: () => (walker.on ? brushingHim() : !!(input.size || brush.held || called() || hand.active)) });
