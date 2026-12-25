@@ -26,7 +26,7 @@ const KEEP = 3; // m of daylight he leaves a wild horse
 export class Cuervo extends Dog {
   /** dog: what loadCuervo() gave. herd: the wild horses, if there are any. */
   constructor(world) {
-    super(world, { tracks: true });
+    super(world, { tracks: 'dog' });
     this.herd = world.herd ?? null; this.trees = world.trees; this.cattle = world.cattle ?? null; this.wildHerd = null; this.asked = false;
     this.clock = 0; this.gap = 0; this.lull = 0; this.chain = 0; this.spoke = -99; // voices: none before `gap`, few before `lull`
     this.ran = 0; this.fast = 0; this.hot = 0; this.sunned = 0; this.look1 = 0; this.keen = false;

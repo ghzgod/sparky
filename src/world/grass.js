@@ -256,11 +256,12 @@ const pushes = (root, y, presses) => {
   const off = rel.sub(share.ahead.mul(along)).toVar(), d = length(off).add(1e-4).toVar();
   const body = smoothstep(0.85, 0.2, d).mul(smoothstep(1.6, 0.6, abs(y.sub(share.horse.y))));
   push.addAssign(off.div(d).mul(body.mul(1.15)));
-  // Cuervo is low and narrow; where he sits or lies, and where someone kneels to rub him, it is pressed down
-  const rel2 = root.sub(share.dog.xz).toVar(), off2 = rel2.sub(share.dogAhead.mul(clamp(dot(rel2, share.dogAhead), -0.36, 0.40))).toVar(), d2 = length(off2).add(1e-4).toVar();
-  const close2 = smoothstep(1.2, 0.5, abs(y.sub(share.dog.y)));
-  push.addAssign(off2.div(d2).mul(smoothstep(share.dogDown.mul(0.5).add(0.42), share.dogDown.mul(0.2).add(0.12), d2).mul(close2).mul(1.1)));
-  flat.assign(max(flat, smoothstep(1.15, 0.45, d2).mul(share.dogDown).mul(close2).mul(0.92)));
+  // the dogs are low and narrow; where one sits or lies, and where someone kneels to rub him, it is pressed down
+  for (const [at, ahead, down, k] of [[share.dog, share.dogAhead, share.dogDown, 1], [share.pup, share.pupAhead, share.pupDown, 0.55]]) {
+    const r = root.sub(at.xz).toVar(), o = r.sub(ahead.mul(clamp(dot(r, ahead), -0.36 * k, 0.40 * k))).toVar(), l = length(o).add(1e-4).toVar(), close = smoothstep(1.2, 0.5, abs(y.sub(at.y))).toVar(), wide = l.div(k).toVar();
+    push.addAssign(o.div(l).mul(smoothstep(down.mul(0.5).add(0.42), down.mul(0.2).add(0.12), wide).mul(close).mul(k < 1 ? 0.95 : 1.1)));
+    flat.assign(max(flat, smoothstep(1.15, 0.45, wide).mul(down).mul(close).mul(0.92)));
+  }
   for (let i = 0; i < 4; i++) {
     const hoof = hooves.element(int(i)).toVar();
     const e = root.sub(hoof.xz).toVar(), l = length(e).add(1e-4).toVar();

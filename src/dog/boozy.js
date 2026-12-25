@@ -28,7 +28,7 @@ const SOUNDS = { bark, woo: bark, whine: 'peep', grunt: 'peep', growl: 'growlet'
 
 export class Boozy extends Dog {
   /** dog: what loadBoozy() gave. */
-  constructor(world) { super(world, { top: 10, run: 10, sounds: SOUNDS, shadows: true, boss: true, stays: 8, beside: 1.15 }); this.taking = null; }
+  constructor(world) { super(world, { top: 10, run: 10, tracks: 'pup', sounds: SOUNDS, shadows: true, boss: true, stays: 8, beside: 1.15 }); this.taking = null; }
 
   /** The one he orders about, if he is near and free to be. */
   get pal() { return Dog.all.find((o) => o !== this && !o.boss && !o.called && o.doing !== 'yield' && !PRIVATE.has(o.doing) && o.speed < 3 && Math.hypot(o.place.x - this.place.x, o.place.z - this.place.z) < 14); }

@@ -811,17 +811,17 @@ export class Herd {
 
   /** Looks ahead: where will everyone be at the closest moment? Ease off behind, steer wide, get out of a runner's way. */
   heed(h, want, course, turning) {
-    const g = this.ghost, H = this.horses, dog = share.dog.value;
+    const g = this.ghost, H = this.horses;
     const pace = Math.max(h.speed, want, 0), vx = Math.sin(course) * pace, vz = Math.cos(course) * pace, fx = Math.sin(h.yaw), fz = Math.cos(h.yaw);
     let steer = 0, limit = 99, hurry = 0, flee = 0, fled = 0;
-    for (let n = 0; n <= H.length + 1; n++) {
-      const rider = n === H.length, pup = n > H.length, o = rider ? g : pup ? null : H[n];
+    for (let n = 0; n <= H.length + 2; n++) {
+      const rider = n === H.length, pup = n > H.length, dog = n > H.length + 1 ? share.pup.value : share.dog.value, o = rider ? g : pup ? null : H[n];
       if (o === h || (pup && dog.y < -50)) continue;
       const rx = (pup ? dog.x : o.x) - h.x, rz = (pup ? dog.z : o.z) - h.z, far = Math.hypot(rx, rz);
       if (far > (rider ? 30 : 14)) continue;
       const ox = pup ? 0 : Math.sin(o.yaw) * o.speed, oz = pup ? 0 : Math.cos(o.yaw) * o.speed, ux = ox - vx, uz = oz - vz;
       const t = hold(-(rx * ux + rz * uz) / (ux * ux + uz * uz || 1), 0, rider ? 3 : 2), cx = rx + ux * t, cz = rz + uz * t;
-      const size = h.size + (pup ? 0.4 : o.size), kin = o && (o === h.foal || h.mare === o.i);
+      const size = h.size + (pup ? (dog === share.pup.value ? 0.2 : 0.4) : o.size), kin = o && (o === h.foal || h.mare === o.i);
       const side = kin ? this.abreast(h, o) + 0.1 : (rider ? 1.5 : 0.95) * size, long = (kin ? 1.3 : 2.1) * size;
       // as this horse sees it: how far on and how far over, now and at the closest
       const on = rx * fx + rz * fz, over = rx * fz - rz * fx, con = cx * fx + cz * fz, cover = cx * fz - cz * fx;
@@ -862,8 +862,7 @@ export class Herd {
       const x = h.x + dx - h.prev.x, z = h.z + dz - h.prev.z, k = Math.min(1, h.most / (Math.hypot(x, z) || 1));
       this.nudge(h, h.prev.x + x * k - h.x, h.prev.z + z * k - h.z);
     };
-    const dog = share.dog.value;
-    if (dog.y > -50) for (const h of H) { // the dog gets a little room too
+    for (const dog of [share.dog.value, share.pup.value]) if (dog.y > -50) for (const h of H) { // the dogs get a little room too
       const dx = h.x - dog.x, dz = h.z - dog.z, d = Math.hypot(dx, dz), room = 0.9 * h.size + 0.3;
       if (d < room && d > 0.01) shove(h, (dx / d) * Math.min(room - d, 2 * dt), (dz / d) * Math.min(room - d, 2 * dt));
     }

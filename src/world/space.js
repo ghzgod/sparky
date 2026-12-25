@@ -27,6 +27,7 @@ export const share = {
   dog: uniform(new THREE.Vector3(0, -99, 0)), // the ground under Cuervo, the way he faces, and how far down in the grass he is, 0 to 1
   dogAhead: uniform(new THREE.Vector2(0, 1)),
   dogDown: uniform(0),
+  pup: uniform(new THREE.Vector3(0, -99, 0)), pupAhead: uniform(new THREE.Vector2(0, 1)), pupDown: uniform(0), // the same for Boozy, who is less than half that long
   sun: uniform(new THREE.Vector3(0.81, 0.30, 0.50).normalize()), // toward the sun
   sunlight: uniform(new THREE.Color(1.0, 0.80, 0.54)),
 };

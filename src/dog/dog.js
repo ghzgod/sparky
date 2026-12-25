@@ -34,7 +34,7 @@ export class Dog {
     this.half = own.half ?? 0.17 * size * k.wide; this.tall = size * k.h; this.reach = size * k.len;
     this.top = own.top ?? 13.2; this.run = own.run ?? 11.5; this.pace = this.top / 13.2; // m/s flat out, and coming when called
     this.stays = own.stays ?? 2.5; this.beside = own.beside ?? 1.75; // how long he keeps at her side once she stands, and how far out
-    this.sounds = { ...SOUNDS, ...own.sounds }; this.shadows = !!own.shadows; this.boss = !!own.boss; this.tracks = !!own.tracks; // tracks: the grass and the horses follow him
+    this.sounds = { ...SOUNDS, ...own.sounds }; this.shadows = !!own.shadows; this.boss = !!own.boss; this.tracks = own.tracks ?? null; // tracks ('dog' or 'pup', see share in space.js): the grass and the horses follow him
     this.ring = []; this.puffing = 0;
     this.path = new Path(blockers, trees, this.half); this.path.reckless = this.tall < 0.4; // a small dog goes under the rails
     this.root = dog.root; this.place = this.body.place;
@@ -252,7 +252,7 @@ export class Dog {
     if (Dog.all.every((o) => o === this || o.puffing < this.puffing || o.puffing === this.puffing && Dog.all.indexOf(o) > Dog.all.indexOf(this))) this.sound.pant?.(panting, this.far, this.pan, this.place);
     if (this.voice) { this.voice.t += dt; b.gape = /bark|woo|sneeze|yap|yip|growlet|peep/.test(this.voice.name) ? this.voice.loud(this.voice.t) * (this.voice.name === 'woo' ? 0.5 : 0.85) : 0; if (this.voice.t > this.voice.seconds) { this.voice = null; b.gape = 0; } }
     // the grass keeps his track
-    if (this.tracks) share.dog.value.set(p.x, p.y, p.z), share.dogAhead.value.set(Math.sin(b.yaw), Math.cos(b.yaw)), share.dogDown.value = lerp(share.dogDown.value, b.pose === 'lie' || b.pose === 'belly' || b.pose === 'sit' ? 1 : this.here ? 0.75 : 0, ease(dt, 2.5));
+    if (this.tracks) share[this.tracks].value.set(p.x, p.y, p.z), share[`${this.tracks}Ahead`].value.set(Math.sin(b.yaw), Math.cos(b.yaw)), share[`${this.tracks}Down`].value = lerp(share[`${this.tracks}Down`].value, b.pose === 'lie' || b.pose === 'belly' || b.pose === 'sit' ? 1 : this.here ? 0.75 : 0, ease(dt, 2.5));
     if (Math.hypot(p.x - this.old.x, p.z - this.old.z) > 0.24) { const mx = p.x - this.old.x, mz = p.z - this.old.z, m = Math.hypot(mx, mz); this.press?.(p.x, p.z, 0.24 * this.reach, 0.62, mx / m, mz / m); this.old.x = p.x; this.old.z = p.z; }
     T.print -= dt; if (b.pose !== 'stand' && T.print < 0 && this.still) { T.print = 1.2; this.press?.(p.x, p.z, 0.55 * this.reach, 0.95, Math.sin(b.yaw), Math.cos(b.yaw)); }
   }
