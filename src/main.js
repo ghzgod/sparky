@@ -120,7 +120,7 @@ const cattle = new Cattle({ scene, camera, ground, trees, blockers: barn.blocker
 cattle.onCall = (cow, kind) => sound.play(kind, { at: cow, rate: cow.voice });
 cattle.onHooves = (far, speed, at) => sound.herd?.(far, speed, at);
 const habits = new Habits({ stride, face: horse.face, sound, grass, sip: (x, z) => pools.drop(x, z, 0.35) });
-const will = new Will({ stride, habits, herd, cattle, clear: (x, z, h, far, over) => { path.around(x, z, 16, 24); path.reckless = !!over; const d = path.clear(x, z, h, far); path.reckless = false; return d; }, rail: (x, z, h) => { path.around(x, z, 0, 20); return path.rail(x, z, h, 20); } });
+const will = new Will({ stride, habits, herd, cattle, clear: (x, z, h, far, over) => { path.around(x, z, 16, 24); path.reckless = !!over; const d = path.clear(x, z, h, far); path.reckless = false; return d; }, rail: (x, z, h) => { path.around(x, z, 0, 20); return path.rail(x, z, h, 20); }, lands: (x, z, h, far, wide) => { path.around(x, z, 0, 30); return path.lands(x, z, h, far, wide); }, square: (x, z, h) => { path.around(x, z, 0, 20); return path.square(x, z, h, 20); } });
 const brush = new Brush({ scene, camera, horse, index, button: $('brush'), quality: tier });
 const dog = new Cuervo({ herd, cattle, dog: pup, ground, stride, camera, sound, blockers: barn.blockers, trees, pools, dust, press: (...a) => grass.press(...a) });
 const boozy = new Boozy({ dog: bear, ground, stride, camera, sound, blockers: barn.blockers, trees, pools, dust, press: (...a) => grass.press(...a) });

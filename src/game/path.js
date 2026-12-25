@@ -141,11 +141,32 @@ export class Path {
   /** He has reached a rail `a` meters ahead of his middle. True if it is not in his way: cleared in the air, or gone. */
   meetRail(b, stride, a, x, z) {
     const clear = stride.under?.(a), over = clear !== undefined && clear >= 0.35;
-    if (this.bold && this.crash && !(clear >= 1) && stride.way > 0) {
+    if ((this.bold || clear !== undefined) && this.crash && !(clear >= 1) && stride.way > 0) { // ridden, or in the air whoever's idea it was: what he comes down on breaks
       this.point.x = x; this.point.z = z;
       if (this.crash(b.box, stride, this.point, over ? clear : 0)) return true;
     }
     return over;
+  }
+
+  /** The heading straight across the fence that lies along a heading, on the side he comes from; the heading itself if there is none. */
+  square(x, z, heading, far = 14) {
+    if (this.rail(x, z, heading, far) === Infinity) return heading;
+    const panel = this.met.post ? this.met.post.panels[0] : this.met; if (!panel) return heading;
+    const dx = panel.b[0] - panel.a[0], dz = panel.b[1] - panel.a[1], h = Math.atan2(dz, -dx);
+    return Math.cos(h - heading) >= 0 ? h : near(h + Math.PI);
+  }
+
+  /** Would he come down clear of everything, jumping the rail `far` meters ahead? As wide as he is, no other rail or post may stand from his take-off to where he has landed and can stop or gather himself again. */
+  lands(x, z, heading, far, wide = 0.65, beyond = 11) {
+    const sx = Math.sin(heading), sz = Math.cos(heading);
+    for (const b of this.close) {
+      if (!b.rail || b.rail.down) continue;
+      const ox = b.x - x, oz = b.z - z, along = ox * sx + oz * sz, side = ox * sz - oz * sx; // the box seen along his way: how far its middle is, and how deep and wide it lies
+      const deep = Math.abs(sx) * b.hx + Math.abs(sz) * b.hz, broad = Math.abs(sz) * b.hx + Math.abs(sx) * b.hz;
+      if (Math.abs(side) - broad > wide || along + deep < far - 4.5 || along - deep > far + beyond) continue;
+      if (Math.abs(along - far) > 0.75) return false; // not of the fence he jumps
+    }
+    return true;
   }
 
   /** Meters from (x, z) along a heading to the nearest standing rail, or Infinity. */
@@ -160,7 +181,7 @@ export class Path {
         const a = (c - h - p) / s, d = (c + h - p) / s;
         lo = Math.max(lo, Math.min(a, d)); hi = Math.min(hi, Math.max(a, d));
       }
-      if (lo <= hi) best = Math.min(best, (lo + hi) / 2);
+      if (lo <= hi && (lo + hi) / 2 < best) { best = (lo + hi) / 2; this.met = b.rail; }
     }
     return best;
   }

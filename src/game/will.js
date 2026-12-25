@@ -9,8 +9,8 @@ const PACES = [['amble', 1.5, 0.42, 14, 30], ['trot', 3.7, 0.26, 10, 22], ['lope
 
 export class Will {
   /** `clear(x, z, heading, far)`: open meters from a scene point along a heading. */
-  constructor({ stride, habits, herd, cattle, clear, rail }) {
-    Object.assign(this, { stride, habits, herd, cattle, clear, rail });
+  constructor({ stride, habits, herd, cattle, clear, rail, lands, square }) {
+    Object.assign(this, { stride, habits, herd, cattle, clear, rail, lands, square });
     this.cowWait = rand(3, 20); this.company = false; this.keenEye = 215; this.cow = null; this.said = 0; this.spell = 0; this.snortIn = 0; this.showing = false;
     this.hunger = rand(0.45, 0.7); this.thirst = rand(0.35, 0.65); this.lonely = rand(0.2, 0.5); this.puff = 0;
     this.on = false; this.doing = 'roam'; this.t = 0; this.long = 8; this.speed = 1.5; this.course = 0; this.stuck = 0; this.round = 0; this.tries = 0; this.hand = 0; this.way = 0; this.vault = null; this.shy = 0;
@@ -64,7 +64,7 @@ export class Will {
     } else this.vault = null;
     // a wall, a fence or a thicket has him: pick another way
     if (speed > 0.5 && s.speed < 0.25) {
-      if (Math.abs(near(course - s.yaw)) < 0.5) this.stuck += dt; // still turning is not stuck
+      if (Math.abs(near(course - s.yaw)) < 0.5 || this.round <= 0 && Math.abs(s.turning) < 0.08) this.stuck += dt; // still turning is not stuck
       if (this.stuck > 0.9 && this.tries < 9 && (this.doing === 'cows' && this.part < 3 || this.doing === 'visit')) this.detour(s, course);
       if (this.stuck > 1.6) { if (this.doing === 'cows') this.cowWait = rand(60, 120); this.course = this.open(s); this.begin('roam', 12); this.look = 8; this.speed = 1.6; return [this.speed, this.course]; }
     } else this.stuck = Math.max(0, this.stuck - dt);
@@ -72,35 +72,54 @@ export class Will {
     return [speed, course];
   }
 
-  /** A fence lies across his way: he makes room for a run at it if there is none, squares up, canters at it and jumps. Null while there is none. */
+  /** A fence lies across his way: he picks a place on it with room for a run on this side and to come down on the other, goes to the start of that run, canters at it and jumps. Null while there is none. */
   over(s, x, z, speed, course, dt) {
     const p = s.place, v = this.vault;
     if (v) {
       v.t += dt; this.stuck = 0;
       const D = this.rail(p.x, p.z, v.yaw), off = Math.abs(near(v.yaw - s.yaw));
-      if (v.stage === 'back') { // away from it, for a run
-        const away = v.square + Math.PI, room = this.clear(p.x, p.z, away, 6);
-        if (D > 10.5 || v.t > 8 || room < 2.6 && Math.abs(near(away - s.yaw)) < 0.5) { v.stage = 'turn'; v.t = 0; }
-        return [Math.abs(near(away - s.yaw)) > 1.2 ? 0 : 2.6, away];
+      if (v.stage === 'set') { // to the start of his run
+        const dx = v.from[0] - x, dz = v.from[1] - z, far = Math.hypot(dx, dz), way = Math.atan2(dx, dz);
+        if (far < 1.1) { v.stage = 'turn'; v.t = 0; } else if (v.t > 14) return this.balk();
+        return [Math.abs(near(way - s.yaw)) > 1.2 ? 0 : clamp(far, 1.2, 2.6), way];
       }
       if (v.stage === 'turn') {
-        if (off < 0.12) { v.stage = 'run'; v.t = 0; }
-        if (v.t > 7 || D < 5) return this.balk();
+        if (off < 0.12) { const yaw = this.line(p, v.yaw, 0); if (yaw === undefined) return this.balk(); v.yaw = yaw; v.stage = 'run'; v.t = 0; }
+        if (v.t > 7 || D < 4.5) return this.balk();
         return [0, v.yaw];
       }
       if (s.leap.kind === 'jump') v.off = true;
       else if (v.off) { this.vault = null; return [Math.max(speed, 4), course]; }
       else if (v.t > 7 || v.t > 1.5 && s.speed < 0.3) return this.balk();
-      else if (D < 11 && s.speed > 2.6 && off < 0.25) s.leap.jump();
-      return [5.4, v.yaw];
+      else if (D < 11 && s.speed > 2.6 && off < 0.25) { if (this.lands(p.x, p.z, s.yaw, D, 0.45)) s.leap.jump(); else if (D < 5.5) return this.balk(); } // a last look at where he would come down, once he runs straight
+      return [4.5, v.yaw];
     }
     if ((this.shy -= dt) > 0 || !speed || this.round > 0 || s.leap.on || this.rail(p.x, p.z, course) > 13) return null;
-    let square = course, D = Infinity; // straight at it is the shortest way to it
-    for (let i = -6; i <= 6; i++) { const h = course + i * 0.2, d = this.rail(p.x, p.z, h); if (d < D) { D = d; square = h; } }
-    const yaw = square + clamp(near(course - square), -0.35, 0.35), far = this.rail(p.x, p.z, yaw), turn = Math.abs(near(yaw - s.yaw));
-    if (far > 14 || this.clear(p.x, p.z, yaw, far + 9, true) < far + 8.5 || soaked(x + Math.sin(yaw) * (far + 4), z + Math.cos(yaw) * (far + 4))) return null;
-    this.vault = { t: 0, yaw, square, off: false, stage: far < 7 + turn * 3 ? far > 9 ? 'turn' : 'back' : 'run' };
-    return [s.speed, yaw];
+    const square = course + near(this.square(p.x, p.z, course) - course), lean = near(course - square), yaw = this.line(p, square, clamp(lean, -0.35, 0.35)); // straight at it is the shortest way to it
+    if (yaw !== undefined && this.rail(p.x, p.z, yaw) >= 7 + Math.abs(near(yaw - s.yaw)) * 3) { this.vault = { t: 0, yaw, off: false, stage: 'run' }; return [s.speed, yaw]; } // he has his run already
+    // no room for a run from here, or nowhere to come down: the nearest place along it that has both
+    const sx = Math.sin(square), sz = Math.cos(square), D = this.rail(p.x, p.z, square), slant = clamp(Math.tan(clamp(lean, -1, 1)) * Math.min(D, 13), -6, 6);
+    if (D > 14) return null;
+    let least = 1e9, from = null;
+    for (const run of [10, 8, 6.5]) {
+      for (let along = -12; along <= 12; along += 1.5) {
+        const q = { x: p.x + sz * along + sx * (D - run), z: p.z - sx * along + sz * (D - run) }, far = Math.hypot(q.x - p.x, q.z - p.z), cost = far + Math.abs(along - slant) * 0.5;
+        if (cost >= least || far > 0.5 && this.clear(p.x, p.z, Math.atan2(q.x - p.x, q.z - p.z), far + 0.6) < far + 0.5 || soaked(q.x + origin.x, q.z + origin.z) || this.line(q, square, 0) === undefined) continue;
+        least = cost; from = [q.x + origin.x, q.z + origin.z];
+      }
+      if (from) break;
+    }
+    if (!from) return null;
+    this.vault = { t: 0, yaw: square, from, off: false, stage: 'set' };
+    return [s.speed, course];
+  }
+
+  /** A heading over the fence from p, as near as can be to `lean` off straight at it, on which nothing is in his way there or where he comes down. */
+  line(p, square, lean) {
+    return [lean, lean / 2, 0, -0.12, 0.12, -0.25, 0.25, -0.35, 0.35].map((k) => square + k).find((h) => {
+      const far = this.rail(p.x, p.z, h), sx = Math.sin(h), sz = Math.cos(h);
+      return far < 14 && this.lands(p.x, p.z, h, far) && this.clear(p.x, p.z, h, far + 9, true) >= far + 8.5 && !soaked(p.x + origin.x + sx * (far + 4), p.z + origin.z + sz * (far + 4));
+    });
   }
 
   /** Not this one: he looks for a way round. */
