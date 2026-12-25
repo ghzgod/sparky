@@ -1,5 +1,6 @@
 """Paints the thin-haired skin of what tools/male.mjs shaped into the coat pictures, and remakes their half-size copies.
-Run right after it: python3 tools/male_skin.py <sparky|cuervo|boozy> [folder with the unpainted pictures]"""
+Run right after it: python3 tools/male_skin.py <sparky|cuervo|boozy> [folder with the unpainted pictures]
+After tools/vent.mjs the same with the word vent at the end: python3 tools/male_skin.py <sparky|cuervo|mommy> FOLDER vent"""
 import sys
 from pathlib import Path
 
@@ -14,11 +15,16 @@ uv = np.fromfile(raw + ".uv", np.float32).reshape(-1, 2)
 tri = np.fromfile(raw + ".tri", np.uint32).reshape(-1, 3)
 skin = np.fromfile(raw + ".skin", np.float32)
 # color of the skin there, how far the coat's paint turns to it, and what is left of the hair: thin hair (skin 1), nearly bare (1.5), the opening (2)
-LOOK = {
+VENT = {
+    "sparky": ((70, 52, 46), (0.20, 0.86, 0.94), (0.60, 0.08, 0.02)),
+    "cuervo": ((124, 82, 68), (0.16, 0.84, 0.94), (0.60, 0.05, 0.02)),
+    "mommy": ((84, 70, 69), (0.10, 0.80, 0.94), (0.60, 0.05, 0.02)),
+}
+LOOK = (VENT if "vent" in sys.argv[3:] else {
     "sparky": ((104, 78, 62), (0.26, 0.38, 0.62), (0.45, 0.35, 0.12)),
     "cuervo": ((112, 80, 66), (0.10, 0.74, 0.80), (0.60, 0.16, 0.05)),
     "boozy": ((92, 72, 68), (0.12, 0.62, 0.80), (0.60, 0.25, 0.05)),
-}[name]
+})[name]
 
 
 def area(size):
