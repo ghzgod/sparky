@@ -35,6 +35,8 @@ import { makePerches } from './world/perches.js';
 import { Cuervo } from './dog/cuervo.js';
 import { Play } from './dog/play.js';
 import { Nature } from './dog/nature.js';
+import { Pals } from './dog/pals.js';
+import { pawMarks } from './horse/materials.js';
 import { Leavings } from './world/leavings.js';
 import { Down } from './physics/down.js';
 import { Boozy, loadBoozy } from './dog/boozy.js';
@@ -186,6 +188,10 @@ const leavings = new Leavings({ scene, ground, press: (...a) => grass.press(...a
 const nature = new Nature({ dogs: [dog, boozy], stride, her: walker, habits, leavings, trees, posts: () => barn.fence.posts, ground });
 nature.cat = () => mommy?.place; // nobody lifts a leg beside her
 nature.meddled = () => will.on && !['graze', 'rest', 'drink'].includes(will.doing) || brushingHim();
+// play and affection: the lick, the dare, the paws on his side. A player's hands on him always come first
+const pals = new Pals({ nature, stride, habits, will, skin: brush.skin, marks: pawMarks, clear: (x, z, h, far) => { path.around(x, z, 16, 24); return path.clear(x, z, h, far); },
+  free: () => walker.on || will.on, // in the saddle she says where he goes
+  taken: () => (walker.on ? brushingHim() : !!(input.size || brush.held || called() || hand.active)) });
 const dock = horse.face.dock[0].bone, dockAt = new THREE.Vector3();
 habits.onDrop = () => { // out from under the root of his tail
   dockAt.setFromMatrixPosition(dock.matrixWorld); dockAt.y -= 0.17; dockAt.x -= Math.sin(stride.yaw) * 0.04; dockAt.z -= Math.cos(stride.yaw) * 0.04;
@@ -309,7 +315,7 @@ function toBarn() {
 // ------------------------------------------------------------------ what he does when left alone, and when called
 const idle = { t: 0, next: 7, until: 0, look: 0, lookFor: 0 };
 function mind(dt) { // standing while she watches: he helps himself to grass, or to the water in front of him
-  if (will.on || brushingHim()) return;
+  if (will.on || brushingHim() || pals.holds || pals.run) return;
   if (habits.nuzzle && stride.speed < 0.2) { Object.assign(idle, { t: 0, next: 7, until: 0, lookFor: 0 }); return; } // a dog's nose has his attention
   if (stride.speed > 0.2 && !habits.stepping || reins() || stride.leap.on) { Object.assign(idle, { t: 0, next: 7, until: 0 }); stride.graze = 0; habits.set('none'); habits.wet = false; if (idle.lookFor <= 0) stride.glance = 0; }
   else {
@@ -361,6 +367,7 @@ let eager = 0; // seconds he goes on trying: his head may be in the grass, or hi
 function leap() {
   if (!opening.go || paused || walker.on || $('menu').open) return;
   if (will.on) will.stop();
+  pals.stop();
   if (brush.held) brush.drop();
   hand.lift();
   for (const a of pack) if (a.dog.called) whistle(a); // no small dog under his hooves
@@ -671,6 +678,8 @@ function step(dt) {
     will.live(dt);
     const his = own(dt), stand = grooming(dt);
     if (his) [speed, course] = his;
+    const romp = pals.drive(dt); // off with a dog at his side, while nobody has the reins
+    if (romp) [speed, course] = romp;
     if (brushingHim() && !reins()) { speed = 0; course = stand; }
     if (!walker.on) {
       if (called() && !input.size) { speed = 0; course = null; } // he waits while she sees to the dog
@@ -699,6 +708,7 @@ function step(dt) {
   barn.fence.update(dt, stride);
   play.update(dt);
   nature.update(dt);
+  pals.update(dt);
   for (const a of pack) a.dog.update(dt);
   leavings.update(dt);
   down.update(dt);
@@ -796,7 +806,7 @@ function resize() {
   return fresh;
 }
 
-window.sparky = { nature, leavings, get mommy() { return mommy; }, play, down, birds, THREE, renderer, scene, camera, horse, stride, walker, pack, beasts, stance, setView, barn, sky, eye, input, opening, step, frame, origin, trees, grass, path, sound, pools, herd, cattle, habits, will, brush, groom, dog, hand, whistle, lesson, get quiet() { return quiet; }, set quiet(v) { quiet = v; }, get ratio() { return ratio; }, tier, gpu, go, draw, traced, quick, get post() { return post; }, setPost: (p) => { post = p; }, frames: 0 };
+window.sparky = { pals, nature, leavings, get mommy() { return mommy; }, play, down, birds, THREE, renderer, scene, camera, horse, stride, walker, pack, beasts, stance, setView, barn, sky, eye, input, opening, step, frame, origin, trees, grass, path, sound, pools, herd, cattle, habits, will, brush, groom, dog, hand, whistle, lesson, get quiet() { return quiet; }, set quiet(v) { quiet = v; }, get ratio() { return ratio; }, tier, gpu, go, draw, traced, quick, get post() { return post; }, setPost: (p) => { post = p; }, frames: 0 };
 const still = ask.has('still');
 let last = performance.now(), shown = 0, due = 0;
 // one full round behind the loading page, so nothing is built while she watches

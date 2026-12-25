@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { noise } from '../world/height.js';
 
 const { clamp } = THREE.MathUtils, rand = (a, b) => a + Math.random() * (b - a), near = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const soft = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
 const bump = (t) => (t > 0 && t < 1 ? Math.sin(Math.PI * t) : 0);
 const LIPS = [['lipU', 0, 1.363, 1.473], ['lipU', 0, 1.348, 1.462], ['lipL', 0, 1.327, 1.438], ['lipL', 0, 1.320, 1.414]]; // the lowest of his mouth, whichever way he holds his head
 const MOUTH = { // how each voice shapes his face: jaw, upper lip, lower lip, nostrils, head up
@@ -45,6 +46,9 @@ export class Habits {
     this.quiet = rand(35, 90);
     return this.voice.long;
   }
+
+  /** The lip curled back: head high, neck drawn out, for two or three seconds, and then a snort or a shake of the head. */
+  flehmen(wait = 0) { this.grin = { t: -wait, long: rand(2.4, 3.2) }; this.nuzzle = null; this.set('none'); }
 
   /** The brush went over him here. */
   stroke({ part, speed, rest }) {
@@ -96,7 +100,7 @@ export class Habits {
     const s = this.stride, w = this.face.want, toss = s.toss, still = s.speed < 0.3;
     this.clock += dt; this.t += dt;
     const c = this.clock;
-    s.chin += ((this.act === 'drink' && still ? 0.5 : this.act === 'graze' ? this.out : 0) * Math.min(1, s.bow.a * 1.3) + 0.22 * this.proud - s.chin) * (1 - Math.exp(-dt * 2.5));
+    s.chin += ((this.act === 'drink' && still ? 0.5 : this.act === 'graze' ? this.out : 0) * Math.min(1, s.bow.a * 1.3) + 0.22 * this.proud + 0.35 * (this.high ?? 0) - s.chin) * (1 - Math.exp(-dt * 2.5));
     this.loved = Math.max(0, this.loved - dt); this.joy = Math.max(0, this.joy - dt * (this.loved ? 0 : 0.06));
     const bliss = this.loved ? this.joy : this.joy * 0.6;
     for (const k in w) w[k] = 0;
@@ -187,6 +191,16 @@ export class Habits {
       w.lift += ah * (0.55 + 0.35 * twitch); w.side += ah * 0.8 * noise(c * 1.9, 3.3); w.droop += 0.35 * ah;
     }
 
+    const g2 = this.grin;
+    if (g2) {
+      g2.t += dt;
+      const k = soft(g2.t / 0.6) * soft((g2.long - g2.t) / 0.45);
+      s.graze = 0; s.glance *= 0.9;
+      w.curl = k; w.lift = Math.max(w.lift, 0.55 * k); w.jaw = Math.max(w.jaw, 0.03 * k); w.droop = Math.max(w.droop, 0.04 * k); w.flare += 0.7 * k; w.side *= 1 - k; w.pinL += 0.3 * k; w.pinR += 0.3 * k;
+      pitch -= 0.62 * k; up += 0.3 * k; this.high = k;
+      if (g2.t > g2.long || s.speed > 0.25 || this.loved || gone) { this.grin = null; this.high = 0; if (g2.t > g2.long) this.say(Math.random() < 0.55 ? 'snort' : 'shake'); }
+    }
+
     // the voice, with the mouth moving as loud as it sounds
     const v = this.voice;
     let proud = 0; // how far the great call lifts his neck
@@ -209,16 +223,16 @@ export class Habits {
       }
       if (v.t > v.long) { if (m.quiver) s.glance = 0; this.voice = null; this.shut = 0; }
     }
-    w.blinkL = w.blinkR = clamp(Math.max(lid, this.shut ?? 0), 0, 1);
+    w.blinkL = w.blinkR = clamp(Math.max(lid, this.shut ?? 0, 0.45 * (this.high ?? 0)), 0, 1);
 
     // left to himself he speaks up now and then
     this.quiet -= dt;
-    if (this.quiet < 0 && !gone && this.act === 'none' && !this.voice) {
+    if (this.quiet < 0 && !gone && this.act === 'none' && !this.voice && !this.grin) {
       const r = Math.random();
       this.say(s.speed > 6 ? 'snort' : still ? (bliss > 0.2 ? 'sigh' : r < 0.26 ? 'nicker' : r < 0.46 ? 'snort' : r < 0.6 ? 'yawn' : r < 0.78 ? 'shake' : r < 0.88 ? 'sigh' : 'whinny') : r < 0.45 ? 'snort' : r < 0.72 ? 'nicker' : 'whinny');
     }
     toss.yaw = yaw; toss.pitch += (pitch - toss.pitch) * (1 - Math.exp(-dt * 6)); toss.roll = roll;
-    toss.rise = Math.max(0.72 * d.up, 0.62 * g.up, proud, 0.16 * this.proud); // his whole neck carries it up
+    toss.rise = Math.max(0.72 * d.up, 0.62 * g.up, proud, 0.16 * this.proud, 0.62 * (this.high ?? 0)); // his whole neck carries it up
     this.face.tail.swing = tail; this.face.tail.lift += (up - this.face.tail.lift) * (1 - Math.exp(-dt * 3));
     this.face.update(dt);
   }

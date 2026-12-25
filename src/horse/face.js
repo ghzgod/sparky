@@ -162,7 +162,7 @@ function mouthMaterial() {
 
 const PARTS = { // how strongly each part springs to where it is asked: [stiffness, damping share]
   jaw: [22, 1], lift: [16, 0.9], side: [15, 0.8], droop: [9, 1], flare: [12, 1], blinkL: [42, 1], blinkR: [42, 1],
-  earL: [16, 0.7], earR: [16, 0.7], pinL: [13, 0.9], pinR: [13, 0.9],
+  earL: [16, 0.7], earR: [16, 0.7], pinL: [13, 0.9], pinR: [13, 0.9], curl: [11, 1],
 };
 /** Moves the face. Set `want`, call update once a frame; the pose is laid on after the gait has had its say. */
 export class Face {
@@ -207,6 +207,8 @@ export class Face {
     const lift = clamp(f.lift, -0.35, 1.1);
     this.lipU.bone.position.add(v.set(f.side * 0.011, lift * 0.0205 + alive * 0.0006, lift * 0.0045).applyQuaternion(this.offU));
     turn(this.lipU, this.lipU.axes[0], -lift * 0.52); turn(this.lipU, this.lipU.axes[2], -f.side * 0.16);
+    const curl = clamp(f.curl, 0, 1); // rolled right back off his front teeth, as after a strange smell
+    this.lipU.bone.position.add(v.set(0, curl * 0.012, curl * 0.009).applyQuaternion(this.offU)); turn(this.lipU, this.lipU.axes[0], -curl * 0.8);
     const drop = clamp(f.droop, -0.2, 1.1);
     this.lipL.bone.position.add(v.set(f.side * 0.006, -drop * 0.012, drop * 0.003).applyQuaternion(this.offL));
     turn(this.lipL, this.lipL.axes[0], drop * 0.38);

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
   atan, Fn, mx_noise_float, attribute, clamp, diffuseColor, dot, float, floor, fract, hash, mix,
-  normalLocal, normalView, normalize, positionGeometry, positionLocal, positionView, positionViewDirection, pow,
+  If, normalLocal, normalView, normalize, positionGeometry, positionLocal, positionView, positionViewDirection, pow,
   fwidth, log2, max, sin, smoothstep, tangentView, texture, uniform, uv, vec2, vec3, property, varying, cameraViewMatrix, modelNormalMatrix, modelWorldMatrixInverse, vec4, cameraPosition, cameraProjectionMatrix, cross, screenSize, tangentLocal, int, ivec2, select, textureLoad, vertexIndex,
 } from 'three/tsl';
 import { SKIN_WIDTH } from './hairsim.js';
@@ -119,6 +119,15 @@ const napShade = (c, amount) => {
   return mix(c, c.mul(1.10).add(vec3(0.014, 0.010, 0.005)), a.x).mul(mix(vec3(1), vec3(0.88, 0.86, 0.83), a.y));
 };
 
+/** Where a dog's paws rest on him (pals.js): a point of his resting body, and how deep the coat gives there, meters. */
+export const pawMarks = { a: uniform(new THREE.Vector4()), b: uniform(new THREE.Vector4()) };
+const under = (u) => smoothstep(0.055, 0.018, positionGeometry.sub(u.xyz).length()).mul(u.w);
+const dent = Fn(() => {
+  const d = float(0).toVar();
+  If(pawMarks.a.w.add(pawMarks.b.w).greaterThan(0), () => { d.assign(max(under(pawMarks.a), under(pawMarks.b))); });
+  return d;
+});
+
 export function makeCoat(maps, { shell = 0, shells = 1, nap } = {}) {
   const m = new StrandMaterial(0.18, 0.05, 0.22);
   const tint = mix(texture(maps.summer, uv()), texture(maps.winter, uv()), coatUniforms.winter);
@@ -140,14 +149,16 @@ export function makeCoat(maps, { shell = 0, shells = 1, nap } = {}) {
     const c = napShade(tint.rgb.mul(strand.mul(mix(0.10, 0.20, near)).add(1)).mul(mix(1, 0.55, wet)), amount).toVar();
     c.assign(mix(c, vec3(0.42, 0.30, 0.19), coatUniforms.dust.mul(smoothstep(0.75, 0.1, p.y)).mul(0.6)));
     if (shell) c.mulAssign(k.mul(0.22).add(0.86));
+    c.mulAssign(float(1).sub(dent().mul(34))); // pressed hair lies in its own shade
     return c;
   })();
   m.aoNode = aux.r;
+  m.positionNode = positionLocal.sub(normalLocal.mul(dent()));
 
   if (shell) {
     const len = mix(0.006, 0.013, coatUniforms.winter).mul(aux.b).mul(smoothstep(4.5, 2.2, positionView.z.negate()));
     const up = brushed.amount.y.mul(0.8).sub(brushed.amount.x.mul(0.35)).add(1);
-    m.positionNode = positionLocal.add(normalLocal.mul(len.mul(k).mul(up)).add(brushed.lie.mul(len).mul(k.mul(k)).mul(brushed.amount.x.mul(0.6).add(0.9))));
+    m.positionNode = positionLocal.add(normalLocal.mul(len.mul(k).mul(up)).add(brushed.lie.mul(len).mul(k.mul(k)).mul(brushed.amount.x.mul(0.6).add(0.9)))).sub(normalLocal.mul(dent()));
     const cell = p.mul(620);
     const id = hash(dot(floor(cell), vec3(1, 157, 113)));
     const d = fract(cell).sub(0.5).length();
@@ -280,7 +291,7 @@ export function makeCoatHairs(maps, nap) {
     const half = max(float(0.00022), pixelAt(positionLocal).mul(0.42)).mul(smoothstep(4.6, 3.6, away)); // closes completely, so no specks remain far away
     const rise = max(r.mul(0.30).add(0.20).add(brushed.amount.y.mul(0.55)).sub(brushed.amount.x.mul(0.16)), 0.05);
     const tip = brushed.lie.mul(0.93).add(normalLocal.mul(rise)).mul(len);
-    return positionLocal.add(tip.mul(t)).add(facing(positionLocal, brushed.lie).mul(corner.y.mul(half)));
+    return positionLocal.add(tip.mul(t)).add(facing(positionLocal, brushed.lie).mul(corner.y.mul(half))).sub(normalLocal.mul(dent()));
   })();
   m.colorNode = Fn(() => {
     hairShift.assign(r.sub(0.5).mul(0.4));

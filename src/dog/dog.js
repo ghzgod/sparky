@@ -63,7 +63,7 @@ export class Dog {
   get coming() { return this.called === 1; }
   get still() { return this.speed < 0.15; }
   /** Off on something of his own that the usual keeping-by does not cut short. */
-  get busy() { return false; }
+  get busy() { return !!this.romping; }
 
   put(x, z, yaw) { this.body.put(x, z, yaw); this.speed = this.spin = 0; this.old.x = x; this.old.z = z; }
 
@@ -156,7 +156,8 @@ export class Dog {
     const out = (cx, cz, r) => { const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz); if (d < r && d > 1e-4) this.crowd(dx / d, dz / d, r - d, s.speed); };
     const sx = Math.sin(s.yaw), sz = Math.cos(s.yaw);
     const soon = (s.way ?? 1) * s.speed * (b.afoot ? 0.5 : 1);
-    if (Math.hypot(p.x - s.place.x, p.z - s.place.z) < 3 + Math.abs(soon)) { const far = Math.abs(soon), n = Math.ceil(far / 0.6); for (const k of [-0.75, 0, 0.75]) out(s.place.x + sx * k, s.place.z + sz * k, 0.68 - 0.17 + this.half); for (let i = 1; i <= n; i++) { const k = Math.sign(soon) * (0.75 + far * i / n); out(s.place.x + sx * k, s.place.z + sz * k, 0.4 + this.half); } }
+    if (!this.leaning && Math.hypot(p.x - s.place.x, p.z - s.place.z) < 3 + Math.abs(soon)) { // (paws on his side he means to be that close)
+       const far = Math.abs(soon), n = Math.ceil(far / 0.6); for (const k of [-0.75, 0, 0.75]) out(s.place.x + sx * k, s.place.z + sz * k, 0.68 - 0.17 + this.half); for (let i = 1; i <= n; i++) { const k = Math.sign(soon) * (0.75 + far * i / n); out(s.place.x + sx * k, s.place.z + sz * k, 0.4 + this.half); } }
     this.apart(dt);
     // walls, doors, trunks and rails have the last word, whatever pushed him
     const was = (this.was ??= { x: p.x, z: p.z });

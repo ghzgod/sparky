@@ -256,7 +256,7 @@ export class Cuervo extends Dog {
     else if (!on && this.full) { this.sizes = this.full; this.full = null; }
   }
 
-  get busy() { return this.doing === 'chase'; }
+  get busy() { return this.doing === 'chase' || !!this.romping; }
 
   // ---------------------------------------------------------------- his voice
   /** Whether he may give tongue: nothing else sounding, and long enough since the last. must: it is too good to keep in. */

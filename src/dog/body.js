@@ -55,6 +55,8 @@ export const POSES = {
   gather: pose({ drop: 0.045, back: -0.06, pitch: -0.12, flex: 0.08, time: 0.2 }), // rocked back on his haunches, before going up
   perch: pose({ drop: -0.15, back: 0.14, pitch: -0.70, flex: 0.04, neck: -0.10, head: -0.15, time: 0.36 }), // reared, forepaws up on something (cuervo.js holds them there)
   tuck: pose({ drop: 0.035, back: 0, pitch: -0.05, flex: 0.13, neck: -0.12, time: 0.25 }),
+  rearup: pose({ drop: -0.21, back: 0.02, pitch: -1.35, flex: 0.04, neck: 0.12, head: 0.10, hind: [0.02, 0.01], time: 0.42 }), // up on his hind legs, see pals.js
+  square: pose({ drop: 0.05, pitch: 0.17, neck: -0.12, fore: [0.085, 0.075], time: 0.16 }), // forefeet wide, dead still
   stretch: pose({ drop: 0.125, back: -0.12, pitch: 0.42, flex: -0.14, neck: -0.45, head: -0.3, fore: [0.02, 0.29], hind: [0.0, -0.05], time: 0.7 }),
 };
 

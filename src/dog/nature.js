@@ -15,7 +15,7 @@ const a = V(), b = V(), c = V(), aimed = new THREE.Quaternion(), turn = new THRE
 const NECK = ['neck1', 'neck2', 'neck3', 'head'];
 
 /** The doings that nothing but her, or the horse going, should break into. */
-export const PRIVATE = new Set(['mark', 'squat', 'greet', 'nose', 'hand', 'trough', 'visit']);
+export const PRIVATE = new Set(['mark', 'squat', 'greet', 'nose', 'hand', 'trough', 'visit', 'dare', 'paws']);
 
 /** The last touch to a dog's neck and nub, after the rest of him is posed: the nose brought to a thing, puffing at it. Everything here is in his own units. */
 function touch(body, dt) {
@@ -92,13 +92,15 @@ export class Nature {
     if ((this.due.greet < 0 || this.parted && this.clock - this.greeted > 150 && this.near(d, o.place, 7)) && this.free(o) && this.outdoors(o.place.x, o.place.z) && this.near(d, o.place, 12)) odds.greet = 50;
     if (this.due.nose < 0 && still && away < 8 && this.headFree) odds.nose = 40;
     if (h?.on && h.speed < 0.2 && this.due.hand < 0 && this.near(d, h.place, 6)) odds.hand = 12;
+    this.pals?.odds(d, odds); // the dare and the paws on his side (pals.js)
   }
-  lasts() { return { mark: 30, squat: 40, greet: 20, nose: 24, hand: 14 }; }
+  lasts() { return { mark: 30, squat: 40, greet: 20, nose: 24, hand: 14, ...this.pals?.lasts() }; }
 
   /** Sparky stands, idle or grazing: his head is his to lower. */
   get headFree() { const h = this.habits; return this.stride.speed < 0.2 && (h.act === 'none' || h.act === 'graze') && !h.voice && !h.loved && !h.nuzzle && !h.dung && !this.stride.leap?.on && !this.meddled?.(); }
 
   began(d, doing) {
+    this.pals?.began(d, doing);
     if (doing === 'squat') { this.due.squat = rand(300, 520); this.last = d; }
     if (doing === 'mark') { if (d.boss) { if (this.spot) this.spot.answered = true; } else this.due.mark = rand(110, 230); }
     if (doing === 'greet') { this.due.greet = rand(130, 280); this.parted = false; this.greeted = this.clock; }
@@ -210,7 +212,7 @@ function scraping(d, dt) {
 export const WAYS = {
   /** His own affairs put away: whatever he was about, this leaves none of it behind. */
   tidy() {
-    const b = this.body; if (this.last === 'squat') b.squint = 0; unsniff(this); b.hikeSide = 0; b.scrape = 0; b.tailUp = 0; this.pause = 0; this.thing = null;
+    const b = this.body; if (this.last === 'squat') b.squint = 0; b.lick = 0; b.gape = 0; unsniff(this); b.hikeSide = 0; b.scrape = 0; b.tailUp = 0; this.pause = 0; this.thing = null;
   },
 
   /** Nose down: along a line on the ground, the head swinging, to something good, a long look at it with the nose, and a huff. */
@@ -392,13 +394,14 @@ export const WAYS = {
       else { place(this, x, z, s.yaw + PI); if (Math.abs(near(s.yaw + PI - b.yaw)) < 0.3) { this.part = 2; this.since = 0; this.met = 0; h.nuzzle = this; } }
       if (this.since > 14) this.t = 99;
     } else if (this.part === 2) {
-      const reach = Math.max(0.4 * this.reach, ahead(this)), x = mx + sin * (0.028 + reach), z = mz + cos * (0.028 + reach);
+      const reach = Math.max(0.4 * this.reach, ahead(this)), off = this.licks ? -0.006 : 0.028, x = mx + sin * (off + reach), z = mz + cos * (off + reach);
       place(this, x, z, s.yaw + PI, 1.3, 0.3);
-      sniffAt(this, mx + sin * 0.035, front.y, mz + cos * 0.035, this.met ? 1 : 0.4); b.nose = null; puffs(this, dt);
+      sniffAt(this, mx + sin * (off + 0.007), front.y, mz + cos * (off + 0.007), this.met ? 1 : 0.4); b.nose = null; puffs(this, dt);
       const gap = b.noseAt.distanceTo(front);
-      if (gap < 0.025) { b.shove.x += sin * 0.3; b.shove.z += cos * 0.3; }
+      if (gap < 0.025 && !this.licks) { b.shove.x += sin * 0.3; b.shove.z += cos * 0.3; }
       if (gap < 0.09 || this.met) this.met += dt;
-      if (this.met > 2.8 || this.since > 9) { this.part = 3; this.since = 0; unsniff(this); h.nuzzle = null; this.say('huff', { level: 0.7 }); }
+      const lick = this.met > 1 ? n.pals?.lick(this, dt, front) : 0; // now and then a lick or three (pals.js)
+      if (lick === 2 || !lick && (this.met > 2.8 || this.since > 9)) { this.part = 3; this.since = 0; unsniff(this); h.nuzzle = null; this.say('huff', { level: 0.7 }); }
     } else { this.wish = 0; if (this.since > 0.5) this.t = 99; }
   },
 
